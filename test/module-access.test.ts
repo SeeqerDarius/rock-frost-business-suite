@@ -217,7 +217,8 @@ describe("module authorization source coverage", () => {
     // 77, up from 74: School communications adds three guarded actions files (messages, announcements, portal messages), requireModuleAccess("school").
     // 76, down from 77: one School chat actions file replaces the staff and portal conversation actions files.
     // 77, up from 76: src/app/app/school/assignments/actions.ts, requireModuleAccess("school") for staff and student actions.
-    expect(guardedFiles.filter(({ filePath }) => filePath.endsWith("actions.ts"))).toHaveLength(77);
+    // 78: Fleet adds the Trips & Waybills actions, guarded by requireModuleAccess("fleet").
+    expect(guardedFiles.filter(({ filePath }) => filePath.endsWith("actions.ts"))).toHaveLength(78);
 
     for (const { moduleKey, filePath } of guardedFiles) {
       const source = readFileSync(filePath, "utf8");
