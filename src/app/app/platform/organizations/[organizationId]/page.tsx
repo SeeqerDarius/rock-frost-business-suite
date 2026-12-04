@@ -16,6 +16,7 @@ import { PlanSection } from "./sections/plan-section";
 import { FeaturesSection } from "./sections/features-section";
 import { listOrganizationModuleRows } from "@/platform/organizations/module-configuration-view";
 import { MembersSection } from "./sections/members-section";
+import { OwnerSection } from "./sections/owner-section";
 import { ProfileSection } from "./sections/profile-section";
 import { LifecycleSection } from "./sections/lifecycle-section";
 
@@ -37,6 +38,7 @@ const SECTIONS = [
   ["plan", "Plan and billing"],
   ["features", "Modules and features"],
   ["members", "Members and access"],
+  ["owner", "Owner"],
   ["profile", "Profile and showcase"],
   ["lifecycle", "Lifecycle and deletion"],
 ] as const;
@@ -52,7 +54,11 @@ const ERRORS: Record<string, string> = {
   "wrong-password": "Your current password was incorrect.",
   "not-ready": "Permanent deletion is unavailable until the scheduled recovery period expires.",
   invitation: "The invitation could not be resent yet. It may no longer be pending or may be in its resend cooldown.",
-  delivery: "The invitation was refreshed, but email delivery failed.",
+  "email-in-use": "That email address could not be assigned to this pending invitation. Refresh the page and check that the account is still pending.",
+  "already-member": "That account is already a member of this organization, so the pending invitation cannot be moved to it.",
+  "platform-owner": "A platform owner cannot be invited to a tenant workspace. Use a separate tenant-user account.",
+  "owner-not-found": "The Organization Owner could not be found. Refresh the page and try again.",
+  delivery: "The invitation remains pending, but the email could not be submitted. Check the address and try again after resolving email delivery.",
   "showcase-invalid": "Add an approved customer quote and attribution before publishing this organization.",
   "showcase-logo": "Upload the organization's approved logo before publishing it on the home page.",
   "tier-downgrade": "That plan is smaller than this organization's current usage. Reduce the usage first, then downgrade, so nothing stops working for them mid-term.",
@@ -74,6 +80,8 @@ const NOTICE_SECTIONS: Record<string, SectionKey> = {
   saved: "profile",
   showcase: "profile",
   invitation: "members",
+  delivery: "owner",
+  ownerPhone: "owner",
   status: "lifecycle",
   deletion: "lifecycle",
 };
@@ -87,6 +95,7 @@ const ERROR_SECTIONS: Record<string, SectionKey> = {
   "showcase-logo": "profile",
   invitation: "members",
   delivery: "members",
+  "owner-not-found": "owner",
   "platform-anchor": "lifecycle",
   confirmation: "lifecycle",
   "wrong-password": "lifecycle",
@@ -106,6 +115,7 @@ export default async function OrganizationDetailPage({
     status?: string;
     deletion?: string;
     invitation?: string;
+    ownerPhone?: string;
     showcase?: string;
     error?: string;
   }>;
@@ -184,8 +194,20 @@ export default async function OrganizationDetailPage({
       ) : null}
       {notices.invitation === "resent" ? (
         <Alert>
-          <AlertTitle>Invitation resent</AlertTitle>
-          <AlertDescription>A new seven-day invitation link was sent.</AlertDescription>
+          <AlertTitle>Invitation email submitted</AlertTitle>
+          <AlertDescription>A new seven-day invitation email was submitted to the provider for delivery.</AlertDescription>
+        </Alert>
+      ) : null}
+      {notices.invitation === "corrected" ? (
+        <Alert>
+          <AlertTitle>Invitation address updated</AlertTitle>
+          <AlertDescription>The previous link was invalidated and a new seven-day invitation email was submitted to the corrected address for delivery.</AlertDescription>
+        </Alert>
+      ) : null}
+      {notices.ownerPhone === "updated" ? (
+        <Alert>
+          <AlertTitle>Owner phone updated</AlertTitle>
+          <AlertDescription>The owner’s account contact phone was saved.</AlertDescription>
         </Alert>
       ) : null}
       {notices.showcase === "updated" ? (
@@ -248,6 +270,7 @@ export default async function OrganizationDetailPage({
         />
       ) : null}
       {section === "members" ? <MembersSection organization={organization} /> : null}
+      {section === "owner" ? <OwnerSection organization={organization} /> : null}
       {section === "profile" ? <ProfileSection organization={organization} /> : null}
       {section === "lifecycle" ? <LifecycleSection organization={organization} deletionReady={deletionReady} /> : null}
     </div>

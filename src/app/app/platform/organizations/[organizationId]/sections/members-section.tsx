@@ -18,7 +18,9 @@ const STATUS_TONE: Record<string, "default" | "secondary" | "destructive" | "out
  * and it used to be buried among however many active members the tenant has.
  */
 export function MembersSection({ organization }: { organization: OrganizationDetail }) {
-  const invited = organization.members.filter((member) => member.status === "INVITED");
+  const invited = organization.members.filter(
+    (member) => member.status === "INVITED" && member.role?.name !== "Organization Owner",
+  );
   const settled = organization.members.filter((member) => member.status !== "INVITED");
 
   return (
