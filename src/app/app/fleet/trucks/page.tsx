@@ -1,9 +1,5 @@
-import FleetVehiclesPage from "../vehicles/fleet-vehicles-page";
+import { redirect } from "next/navigation";
 
-export default function FleetTrucksPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ saved?: string; error?: string }>;
-}) {
-  return FleetVehiclesPage({ searchParams, categoryOverride: "TRUCK" });
+export default function FleetTrucksPage() {
+  redirect("/app/fleet/vehicles?category=TRUCK");
 }

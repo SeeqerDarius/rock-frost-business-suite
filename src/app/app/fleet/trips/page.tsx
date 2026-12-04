@@ -102,7 +102,7 @@ export default async function FleetTripsPage({ searchParams }: { searchParams: P
                       <CardTitle className="flex flex-wrap items-center gap-2">Waybill {trip.waybillNumber}<Badge variant={trip.status === "COMPLETED" ? "default" : trip.status === "IN_TRANSIT" ? "secondary" : "outline"}>{trip.status === "IN_TRANSIT" ? "In transit" : trip.status === "COMPLETED" ? "Completed" : "Cancelled"}</Badge></CardTitle>
                       <CardDescription>{trip.vehicle.plateNumber} · {trip.driver.name} · Departed {formatter.format(trip.departedAt)}</CardDescription>
                     </div>
-                    {canManage ? <Button nativeButton={false} render={<Link href="/app/fleet/trucks" />} variant="outline" size="sm">Truck fleet</Button> : null}
+                    {canManage ? <Button nativeButton={false} render={<Link href="/app/fleet/vehicles?category=TRUCK" />} variant="outline" size="sm">Vehicles</Button> : null}
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

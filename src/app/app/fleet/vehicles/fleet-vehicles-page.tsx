@@ -49,7 +49,7 @@ const SALES_TARGET_OPTIONS: Record<string, string> = {
 };
 
 interface VehicleFieldsProps {
-  returnPath: "/app/fleet/vehicles" | "/app/fleet/trucks";
+  returnPath: "/app/fleet/vehicles" | "/app/fleet/vehicles?category=TRUCK";
   vehicle?: {
     assetTag: string;
     plateNumber: string;
@@ -201,10 +201,8 @@ function VehicleFields({ vehicle, owners, drivers, returnPath }: VehicleFieldsPr
 
 export default async function FleetVehiclesPage({
   searchParams,
-  categoryOverride,
 }: {
   searchParams: Promise<{ saved?: string; error?: string; category?: string }>;
-  categoryOverride?: "CAR" | "TRUCK";
 }) {
   const { saved, error, category } = await searchParams;
   const tenant = await requireModuleAccess("fleet");
@@ -227,14 +225,14 @@ export default async function FleetVehiclesPage({
   // current driver selectable - computed per row below from this one fetch,
   // not one query per dialog.
   const eligibleForNewVehicle = filterEligibleDrivers(activeDrivers, null).map((d) => ({ id: d.id, name: d.name }));
-  const selectedCategory = categoryOverride ?? (category === "TRUCK" ? "TRUCK" : "CAR");
-  const returnPath = selectedCategory === "TRUCK" ? "/app/fleet/trucks" : "/app/fleet/vehicles";
+  const selectedCategory = category === "TRUCK" ? "TRUCK" : "CAR";
+  const returnPath = selectedCategory === "TRUCK" ? "/app/fleet/vehicles?category=TRUCK" : "/app/fleet/vehicles";
   const visibleVehicles = vehicles.filter((vehicle) => vehicle.category === selectedCategory);
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4">
-        <PageHeader title={selectedCategory === "TRUCK" ? "Trucks" : "Vehicles"} description={selectedCategory === "TRUCK" ? "Freight trucks, their assigned drivers, cargo, and trip operations." : "Fleet vehicles, their owners, and assigned drivers."} />
+        <PageHeader title="Vehicles" description="Manage cars and trucks, their owners, drivers, and fleet records." />
         {canManage ? (
           <EntityDialog
             trigger={
@@ -264,7 +262,7 @@ export default async function FleetVehiclesPage({
 
       <nav aria-label="Vehicle category" className="flex gap-2 border-b">
         <a className={`border-b-2 px-3 py-2 text-sm ${selectedCategory === "CAR" ? "border-primary font-semibold" : "border-transparent text-muted-foreground"}`} href="/app/fleet/vehicles">Cars and remittance vehicles ({vehicles.filter((vehicle) => vehicle.category === "CAR").length})</a>
-        <a className={`border-b-2 px-3 py-2 text-sm ${selectedCategory === "TRUCK" ? "border-primary font-semibold" : "border-transparent text-muted-foreground"}`} href="/app/fleet/trucks">Trucks and freight ({vehicles.filter((vehicle) => vehicle.category === "TRUCK").length})</a>
+        <a className={`border-b-2 px-3 py-2 text-sm ${selectedCategory === "TRUCK" ? "border-primary font-semibold" : "border-transparent text-muted-foreground"}`} href="/app/fleet/vehicles?category=TRUCK">Trucks and freight ({vehicles.filter((vehicle) => vehicle.category === "TRUCK").length})</a>
       </nav>
 
       {visibleVehicles.length === 0 ? (
