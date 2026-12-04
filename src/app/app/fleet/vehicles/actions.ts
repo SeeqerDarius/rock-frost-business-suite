@@ -29,16 +29,17 @@ function cleanInt(value: FormDataEntryValue | null) {
 }
 
 export async function upsertFleetVehicle(formData: FormData): Promise<void> {
+  const returnPath = clean(formData.get("returnPath")) === "/app/fleet/trucks" ? "/app/fleet/trucks" : "/app/fleet/vehicles";
   const tenant = await requireModuleAccess("fleet");
   if (!hasPermission(tenant, PERMISSIONS.FLEET_VEHICLES_MANAGE)) {
-    redirect("/app/fleet/vehicles?error=forbidden");
+    redirect(`${returnPath}?error=forbidden`);
   }
 
   const id = clean(formData.get("id"));
   const assetTag = clean(formData.get("assetTag"));
   const plateNumber = clean(formData.get("plateNumber"));
   if (!assetTag || !plateNumber) {
-    redirect("/app/fleet/vehicles?error=missing-fields");
+    redirect(`${returnPath}?error=missing-fields`);
   }
 
   const data = {
@@ -78,14 +79,15 @@ export async function upsertFleetVehicle(formData: FormData): Promise<void> {
       metadata: { assignedDriverId: data.assignedDriverId, salesTargetPeriod: data.salesTargetPeriod },
     });
   } catch (error) {
-    if (error instanceof FleetAvatarInputError) redirect("/app/fleet/vehicles?error=invalid-avatar");
-    if (error instanceof NotFoundError) redirect("/app/fleet/vehicles?error=not-found");
-    if (error instanceof FleetSalesTargetError) redirect("/app/fleet/vehicles?error=invalid-target");
-    if (error instanceof FleetDriverAlreadyAssignedError) redirect("/app/fleet/vehicles?error=driver-assigned");
-    if (error instanceof FleetDriverNotEligibleError) redirect("/app/fleet/vehicles?error=driver-ineligible");
-    redirect("/app/fleet/vehicles?error=duplicate");
+    if (error instanceof FleetAvatarInputError) redirect(`${returnPath}?error=invalid-avatar`);
+    if (error instanceof NotFoundError) redirect(`${returnPath}?error=not-found`);
+    if (error instanceof FleetSalesTargetError) redirect(`${returnPath}?error=invalid-target`);
+    if (error instanceof FleetDriverAlreadyAssignedError) redirect(`${returnPath}?error=driver-assigned`);
+    if (error instanceof FleetDriverNotEligibleError) redirect(`${returnPath}?error=driver-ineligible`);
+    redirect(`${returnPath}?error=duplicate`);
   }
 
   revalidatePath("/app/fleet/vehicles");
-  redirect("/app/fleet/vehicles?saved=1");
+  revalidatePath("/app/fleet/trucks");
+  redirect(`${returnPath}?saved=1`);
 }
