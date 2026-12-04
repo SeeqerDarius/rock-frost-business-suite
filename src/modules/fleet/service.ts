@@ -2198,7 +2198,19 @@ export async function getFleetSummary(organizationId: string) {
   ] = await Promise.all([
       db.fleetVehicle.count({ where: { organizationId } }),
       db.fleetVehicle.groupBy({ by: ["status"], where: { organizationId }, _count: true }),
-      db.fleetDriver.count({ where: { organizationId, status: "ACTIVE" } }),
+      db.fleetDriver.count({
+        where: {
+          organizationId,
+          status: "ACTIVE",
+          // Match the driver roster: owners and admins can hold stale
+          // FleetDriver rows from before role-based driver exclusion.
+          NOT: { user: { is: { organizationMemberships: { some: {
+            organizationId,
+            status: "ACTIVE",
+            role: { isSystem: true, name: { in: ["Organization Owner", "Organization Admin"] } },
+          } } } } },
+        },
+      }),
       db.fleetOwner.count({ where: { organizationId } }),
       db.fleetMaintenanceRequest.count({ where: { organizationId, progressStatus: { notIn: ["COMPLETED", "VERIFIED", "REJECTED", "CANCELLED"] } } }),
       db.fleetMaintenanceRequest.groupBy({ by: ["vehicleId"], where: { organizationId, progressStatus: { notIn: ["COMPLETED", "VERIFIED", "REJECTED", "CANCELLED"] } } }),
