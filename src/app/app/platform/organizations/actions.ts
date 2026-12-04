@@ -12,6 +12,8 @@ import { sendEmail } from "@/lib/email";
 import { invitationEmail } from "@/lib/email-templates";
 import {
   createInvitation,
+  correctPendingInvitationEmail,
+  InvitationError,
   markInvitationDeliveryFailed,
   resendInvitation,
 } from "@/lib/auth/invitations";
@@ -388,6 +390,129 @@ export async function resendOrganizationInvitation(formData: FormData): Promise<
   });
   revalidatePath(`/app/platform/organizations/${member.organizationId}`);
   redirect(`/app/platform/organizations/${member.organizationId}?invitation=resent`);
+}
+
+export async function correctOrganizationInvitationEmail(formData: FormData): Promise<void> {
+  const tenant = await requireOperator();
+  const parsed = parseWithSchema(z.object({ organizationId: cuid, membershipId: cuid, email }), {
+    organizationId: String(formData.get("organizationId") ?? "").trim(),
+    membershipId: String(formData.get("membershipId") ?? "").trim(),
+    email: String(formData.get("email") ?? "").trim(),
+  });
+  if (!parsed.success) redirect("/app/platform/organizations?error=invalid");
+
+  const member = await db.organizationMember.findFirst({
+    where: {
+      id: parsed.data.membershipId,
+      organizationId: parsed.data.organizationId,
+      status: "INVITED",
+    },
+    include: { role: true, organization: true, invitation: true },
+  });
+  if (!member?.invitation) {
+    redirect(`/app/platform/organizations/${parsed.data.organizationId}?error=invitation`);
+  }
+
+  let token: string;
+  try {
+    token = await correctPendingInvitationEmail({
+      organizationId: member.organizationId,
+      membershipId: member.id,
+      email: parsed.data.email,
+    });
+  } catch (error) {
+    if (error instanceof InvitationError) {
+      const code = error.message === "email-in-use"
+        ? "email-in-use"
+        : error.message === "already-member"
+          ? "already-member"
+          : error.message === "platform-owner"
+            ? "platform-owner"
+            : "invitation";
+      redirect(`/app/platform/organizations/${member.organizationId}?section=owner&error=${code}`);
+    }
+    throw error;
+  }
+
+  const inviteUrl = buildTenantAppUrl("/invite", { token });
+  const delivery = await sendEmail({
+    to: parsed.data.email,
+    ...invitationEmail({
+      organizationName: member.organization.name,
+      roleName: member.role?.name ?? "a member",
+      inviteUrl,
+      reminder: true,
+    }),
+  });
+  if (!delivery.ok) {
+    await markInvitationDeliveryFailed(member.id);
+    revalidatePath(`/app/platform/organizations/${member.organizationId}`);
+    redirect(`/app/platform/organizations/${member.organizationId}?section=owner&error=delivery`);
+  }
+
+  await logAuditEvent({
+    organizationId: member.organizationId,
+    userId: tenant.userId,
+    membershipId: member.id,
+    module: "platform",
+    action: "organization.invitation_email_corrected",
+    entityName: "OrganizationMember",
+    entityId: member.id,
+    metadata: { invitationEmailChanged: true },
+  });
+  revalidatePath(`/app/platform/organizations/${member.organizationId}`);
+  redirect(`/app/platform/organizations/${member.organizationId}?section=owner&invitation=corrected`);
+}
+
+export async function updateOrganizationOwnerPhone(formData: FormData): Promise<void> {
+  const tenant = await requireOperator();
+  const parsed = parseWithSchema(z.object({
+    organizationId: cuid,
+    membershipId: cuid,
+    phone: z.string().trim().max(40),
+  }), {
+    organizationId: String(formData.get("organizationId") ?? "").trim(),
+    membershipId: String(formData.get("membershipId") ?? "").trim(),
+    phone: String(formData.get("phone") ?? "").trim(),
+  });
+  if (!parsed.success) redirect("/app/platform/organizations?error=invalid");
+
+  try {
+    await db.$transaction(async (tx) => {
+      const member = await tx.organizationMember.findFirst({
+        where: {
+          id: parsed.data.membershipId,
+          organizationId: parsed.data.organizationId,
+          status: { in: ["INVITED", "ACTIVE", "SUSPENDED"] },
+          role: { name: "Organization Owner", isSystem: true, organizationId: null },
+        },
+        select: { id: true, userId: true },
+      });
+      if (!member) throw new Error("OWNER_NOT_FOUND");
+      await tx.user.update({
+        where: { id: member.userId },
+        data: { phone: parsed.data.phone || null },
+      });
+      await logAuditEvent({
+        organizationId: parsed.data.organizationId,
+        userId: tenant.userId,
+        membershipId: member.id,
+        module: "platform",
+        action: "organization.owner_phone_updated",
+        entityName: "User",
+        entityId: member.userId,
+        metadata: { accountContactPhoneUpdated: true },
+      }, tx);
+    }, { isolationLevel: "Serializable" });
+  } catch (error) {
+    if (error instanceof Error && error.message === "OWNER_NOT_FOUND") {
+      redirect(`/app/platform/organizations/${parsed.data.organizationId}?section=owner&error=owner-not-found`);
+    }
+    throw error;
+  }
+
+  revalidatePath(`/app/platform/organizations/${parsed.data.organizationId}`);
+  redirect(`/app/platform/organizations/${parsed.data.organizationId}?section=owner&ownerPhone=updated`);
 }
 
 export async function scheduleOrganizationDeletion(formData: FormData): Promise<void> {

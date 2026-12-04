@@ -96,6 +96,106 @@ export async function resendInvitation(organizationId: string, membershipId: str
   return token;
 }
 
+/**
+ * Corrects the email on an unaccepted invitation and rotates its token so
+ * the old destination cannot use an outstanding link. If the new address
+ * already belongs to another account, the membership is moved to that
+ * account instead of changing a shared identity's email.
+ */
+export async function correctPendingInvitationEmail(input: {
+  organizationId: string;
+  membershipId: string;
+  email: string;
+}): Promise<string> {
+  const email = input.email.trim().toLowerCase();
+  const token = randomBytes(32).toString("hex");
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + INVITE_TOKEN_TTL_MS);
+
+  try {
+    await db.$transaction(async (tx) => {
+      const invitation = await tx.invitation.findFirst({
+        where: { organizationId: input.organizationId, membershipId: input.membershipId },
+        include: { membership: { include: { user: true } } },
+      });
+      if (
+        !invitation ||
+        invitation.status !== "PENDING" ||
+        invitation.membership.status !== "INVITED"
+      ) {
+        throw new InvitationError("not-editable");
+      }
+
+      const existingUser = await tx.user.findFirst({
+        where: { email: { equals: email, mode: "insensitive" } },
+      });
+      const oldUser = invitation.membership.user;
+      let destinationUserId = oldUser.id;
+
+      if (existingUser && existingUser.id !== oldUser.id) {
+        if (await isPlatformUser(existingUser.id, tx)) throw new InvitationError("platform-owner");
+        const existingMembership = await tx.organizationMember.findUnique({
+          where: { organizationId_userId: { organizationId: input.organizationId, userId: existingUser.id } },
+          select: { id: true },
+        });
+        if (existingMembership) throw new InvitationError("already-member");
+        destinationUserId = existingUser.id;
+      } else if (oldUser.email.toLowerCase() !== email) {
+        const otherMemberships = await tx.organizationMember.count({
+          where: { userId: oldUser.id, id: { not: input.membershipId } },
+        });
+        if (oldUser.status === "INVITED" && otherMemberships === 0) {
+          await tx.user.update({ where: { id: oldUser.id }, data: { email } });
+        } else {
+          // Do not change a shared account's global email for one tenant's
+          // correction. Give this pending membership its own invited identity.
+          const replacementUser = await tx.user.create({
+            data: { email, name: oldUser.name, status: "INVITED" },
+            select: { id: true },
+          });
+          destinationUserId = replacementUser.id;
+        }
+      }
+
+      // Compare-and-set the pending row first. If acceptance or revocation
+      // wins concurrently, the transaction aborts without changing the user.
+      const claimed = await tx.invitation.updateMany({
+        where: { id: invitation.id, organizationId: input.organizationId, status: "PENDING" },
+        data: {
+          email,
+          tokenHash: hashToken(token),
+          expiresAt,
+          resentCount: { increment: 1 },
+          lastSentAt: now,
+          lastDeliveryFailed: false,
+        },
+      });
+      if (claimed.count !== 1) throw new InvitationError("not-editable");
+
+      if (destinationUserId !== oldUser.id) {
+        const moved = await tx.organizationMember.updateMany({
+          where: {
+            id: input.membershipId,
+            organizationId: input.organizationId,
+            userId: oldUser.id,
+            status: "INVITED",
+          },
+          data: { userId: destinationUserId },
+        });
+        if (moved.count !== 1) throw new InvitationError("not-editable");
+      }
+    }, { isolationLevel: "Serializable" });
+  } catch (error) {
+    if (error instanceof InvitationError) throw error;
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
+      throw new InvitationError("email-in-use");
+    }
+    throw error;
+  }
+
+  return token;
+}
+
 /** Atomically claims PENDING -> REVOKED; a concurrent accept or a second revoke click resolves to a no-op count of zero. */
 export async function revokeInvitation(organizationId: string, membershipId: string): Promise<void> {
   await db.$transaction(async (tx) => {
@@ -153,6 +253,16 @@ export async function acceptInvitationNewUser(token: string, passwordHash: strin
   }
 
   await db.$transaction(async (tx) => {
+    const claimed = await tx.invitation.updateMany({
+      where: {
+        id: invitation.id,
+        tokenHash: hashToken(token),
+        status: "PENDING",
+        expiresAt: { gt: new Date() },
+      },
+      data: { status: "ACCEPTED", acceptedAt: new Date() },
+    });
+    if (claimed.count !== 1) throw new InvitationAcceptError("invalid");
     await tx.user.update({
       where: { id: invitation.membership.userId },
       data: { passwordHash, status: "ACTIVE", sessionVersion: { increment: 1 } },
@@ -161,7 +271,6 @@ export async function acceptInvitationNewUser(token: string, passwordHash: strin
       where: { id: invitation.membershipId },
       data: { status: "ACTIVE", joinedAt: new Date() },
     });
-    await tx.invitation.update({ where: { id: invitation.id }, data: { status: "ACCEPTED", acceptedAt: new Date() } });
     // See ensureFleetDriverForUser's comment: a role granting the driver
     // self-service permission should put the person on the Fleet roster
     // the moment they're actually active, not leave that to a manager
@@ -216,11 +325,20 @@ export async function acceptInvitationExistingUser(token: string, sessionUserId:
   }
 
   await db.$transaction(async (tx) => {
+    const claimed = await tx.invitation.updateMany({
+      where: {
+        id: invitation.id,
+        tokenHash: hashToken(token),
+        status: "PENDING",
+        expiresAt: { gt: new Date() },
+      },
+      data: { status: "ACCEPTED", acceptedAt: new Date() },
+    });
+    if (claimed.count !== 1) throw new InvitationAcceptError("invalid");
     await tx.organizationMember.update({
       where: { id: invitation.membershipId },
       data: { status: "ACTIVE", joinedAt: new Date() },
     });
-    await tx.invitation.update({ where: { id: invitation.id }, data: { status: "ACCEPTED", acceptedAt: new Date() } });
     if (invitation.membership.role?.rolePermissions.some((rp) => rp.permission.key === PERMISSIONS.FLEET_DRIVER_SELF_SERVICE)) {
       await ensureFleetDriverForUser(tx, invitation.organizationId, sessionUserId);
     }

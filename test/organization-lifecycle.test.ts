@@ -12,8 +12,8 @@ const tx = {
     deleteMany: vi.fn(),
     create: vi.fn(),
   },
-  user: { upsert: vi.fn() },
-  organizationMember: { create: vi.fn() },
+  user: { upsert: vi.fn(), update: vi.fn() },
+  organizationMember: { create: vi.fn(), findFirst: vi.fn() },
 };
 
 const mockDb = {
@@ -37,7 +37,10 @@ vi.mock("@/lib/auth/verify-password", () => ({ verifyCurrentPassword: mockVerify
 vi.mock("@/lib/audit", () => ({ logAuditEvent: mockLogAuditEvent }));
 vi.mock("@/lib/auth/invitations", () => ({
   createInvitation: vi.fn(),
+  correctPendingInvitationEmail: vi.fn(),
   markInvitationDeliveryFailed: vi.fn(),
+  resendInvitation: vi.fn(),
+  InvitationError: class InvitationError extends Error {},
 }));
 vi.mock("@/lib/email", () => ({ sendEmail: vi.fn() }));
 vi.mock("@/lib/app-url", () => ({ buildAppUrl: vi.fn() }));
@@ -56,6 +59,7 @@ const {
   createOrganization,
   permanentlyDeleteOrganization,
   scheduleOrganizationDeletion,
+  updateOrganizationOwnerPhone,
   updateOrganizationStatus,
 } = await import("@/app/app/platform/organizations/actions");
 
@@ -91,6 +95,8 @@ beforeEach(() => {
   });
   tx.organization.update.mockResolvedValue({ id: "target-org" });
   tx.organization.deleteMany.mockResolvedValue({ count: 1 });
+  tx.organizationMember.findFirst.mockResolvedValue(null);
+  tx.user.update.mockResolvedValue({ id: "owner-user" });
 });
 
 describe("platform organization lifecycle", () => {
@@ -206,5 +212,24 @@ describe("platform organization lifecycle", () => {
       expect.objectContaining({ organizationId: null, action: "organization.permanently_deleted" }),
       tx,
     );
+  });
+
+  it("updates the contact phone for a pending Organization Owner without changing security settings", async () => {
+    tx.organizationMember.findFirst.mockResolvedValue({ id: "c123456789012345678901234", userId: "owner-user" });
+
+    await expect(updateOrganizationOwnerPhone(data({
+      organizationId: "c123456789012345678901234",
+      membershipId: "c123456789012345678901235",
+      phone: "+233 24 123 4567",
+    }))).rejects.toThrow("section=owner&ownerPhone=updated");
+
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: "owner-user" },
+      data: { phone: "+233 24 123 4567" },
+    });
+    expect(mockLogAuditEvent).toHaveBeenCalledWith(expect.objectContaining({
+      action: "organization.owner_phone_updated",
+      metadata: { accountContactPhoneUpdated: true },
+    }), tx);
   });
 });

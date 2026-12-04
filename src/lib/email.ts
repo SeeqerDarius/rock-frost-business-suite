@@ -26,7 +26,7 @@ export async function sendEmail(args: { to: string; subject: string; html: strin
   }
 
   try {
-    await resend.emails.send({
+    const { data, error } = await resend.emails.send({
       from,
       to: args.to,
       subject: args.subject,
@@ -34,6 +34,13 @@ export async function sendEmail(args: { to: string; subject: string; html: strin
       text: args.text,
       replyTo: process.env.RESEND_REPLY_TO || undefined,
     });
+    if (error || !data?.id) {
+      console.error("[email] Provider rejected send request:", {
+        errorName: error?.name,
+        statusCode: error?.statusCode,
+      });
+      return { ok: false, error: "Email provider rejected the send request." };
+    }
     return { ok: true };
   } catch (error) {
     console.error("[email] Send failed:", error);

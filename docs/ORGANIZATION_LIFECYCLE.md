@@ -27,13 +27,26 @@ in `sections/data.ts`.
 | Overview | Read-only. Member/branch/module/open-request counts, plan at a glance, usage and health, active modules, recent requests. Nothing here changes the tenant. |
 | Plan and billing | Module subscriptions grouped per module (mode, status, window, amount, seats, payment reference, suite entitlements, earlier agreements), seat usage per module, and the billing contact. Creating, activating, and cancelling subscriptions stays on `/app/platform/subscriptions`, which works across every tenant. |
 | Modules and features | Every catalogue module with one status (enabled, on but waiting for payment, disabled, available as an add-on, unavailable). Each row opens the module configuration page, where the module and its add-ons and optional capabilities are switched with confirmation, dependency checks, and audit (see `docs/MODULE_FEATURE_CONFIGURATION.md`). Organization-wide add-ons (offline, SMS) stay under Shared capabilities. |
-| Members and access | Pending invitations (the only rows with an action) separated from settled memberships. |
+| Members and access | Pending non-owner invitations with resend, separated from settled memberships. |
+| Owner | Owner contact phone and, while the owner's membership is pending, its invitation email. |
 | Profile and showcase | Identity, contact, location, and localization as four labelled groups, plus the public customer showcase. |
 | Lifecycle and deletion | Account state changes, each stating its effect on the tenant's users, and the delayed-deletion flow. Both destructive surfaces are here and nowhere else. |
 
 Server Actions redirect back with only their own notice parameter (`?saved=1`, `?error=wrong-password`). The page
 maps each parameter to the section that produced it, so an operator lands where the change happened and every
 pre-existing redirect target and bookmarked notice URL stays valid.
+
+The Owner pane shows non-removed Organization Owner memberships. For a pending
+invitation, an operator can correct its email, rotate the one-time token, and
+submit a fresh invitation. If the new address belongs to an existing account
+without a membership in the organization, the pending membership moves to
+that account; shared account email addresses are not changed as a side effect.
+Accepted account login emails are managed by the account holder with their
+current password. The pane can update the owner's account contact phone in
+`User.phone`; this applies across organizations and does not change the
+separate verified `twoFactorPhone`. Phone changes are audited without storing
+the number in audit metadata. A successful invitation notice confirms that
+the provider accepted the send request, not that inbox delivery is guaranteed.
 
 ### Plan tiers
 
