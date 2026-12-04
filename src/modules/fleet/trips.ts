@@ -47,6 +47,7 @@ export async function listFleetTrips(organizationId: string, options: { driverUs
   return db.fleetTrip.findMany({
     where: {
       organizationId,
+      vehicle: { category: "TRUCK" },
       ...(options.driverUserId ? { driver: { userId: options.driverUserId } } : {}),
     },
     include: {
@@ -76,7 +77,7 @@ export async function createFleetTrip(
   const opening = decimal(data.fuelOpeningLiters, "Opening fuel", true);
   const purchased = decimal(data.fuelPurchasedLiters, "Purchased litres", true);
   const purchaseAmount = data.fuelPurchaseAmount ? decimal(data.fuelPurchaseAmount, "Fuel cost") : null;
-  if (purchased.isPositive() !== Boolean(purchaseAmount)) throw new FleetTripInputError("Enter both the litres purchased and their total cost.");
+  if (purchased.greaterThan(0) !== Boolean(purchaseAmount)) throw new FleetTripInputError("Enter both the litres purchased and their total cost.");
   const cargoItems = data.cargoItems.map((item) => {
     const quantity = item.quantity ? decimal(item.quantity, "Cargo quantity") : null;
     const weightKg = item.weightKg ? decimal(item.weightKg, "Cargo weight") : null;
@@ -92,9 +93,10 @@ export async function createFleetTrip(
   return db.$transaction(async (tx) => {
     const vehicle = await tx.fleetVehicle.findFirst({
       where: { id: data.vehicleId, organizationId },
-      select: { id: true, branchId: true, mileage: true },
+      select: { id: true, branchId: true, mileage: true, category: true },
     });
     if (!vehicle) throw new FleetTripNotFoundError("Vehicle not found in this organization.");
+    if (vehicle.category !== "TRUCK") throw new FleetTripInputError("Trips and waybills are available for trucks only.");
     if (vehicle.mileage !== null && data.odometerStartKm < vehicle.mileage) throw new FleetTripConflictError("The starting odometer cannot be below the vehicle's latest recorded mileage.");
 
     let driverId = data.driverId ?? null;

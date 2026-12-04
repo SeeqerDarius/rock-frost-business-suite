@@ -195,6 +195,11 @@ enum FleetVehicleStatus {
   RETIRED
 }
 
+enum FleetVehicleCategory {
+  CAR
+  TRUCK
+}
+
 enum FleetDocumentStatus {
   VALID
   EXPIRING_SOON
@@ -1849,6 +1854,8 @@ model FileAsset {
   accountingAttachments  AccountingAttachment[]
   content                FileContent?
   contractDocument       ContractDocument?
+  fleetDriverAvatars     FleetDriver[] @relation("FleetDriverAvatar")
+  fleetVehicleAvatars    FleetVehicle[] @relation("FleetVehicleAvatar")
 
   @@index([organizationId])
   @@index([branchId])
@@ -1923,6 +1930,7 @@ model FleetDriver {
   licenceExpiry       DateTime?
   phone               String?
   email               String?
+  avatarFileAssetId   String?
   status              FleetDriverStatus @default(ACTIVE)
   employmentStartDate DateTime?
   performanceMetrics  Json?
@@ -1936,6 +1944,7 @@ model FleetDriver {
   workAndPayContracts FleetWorkAndPayContract[]
   paymentSubmissions  FleetDriverPaymentSubmission[]
   trips               FleetTrip[]
+  avatarFile          FileAsset?        @relation("FleetDriverAvatar", fields: [avatarFileAssetId], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, userId])
   @@index([organizationId])
@@ -1994,6 +2003,7 @@ model FleetVehicle {
   assetTag          String
   plateNumber       String
   type              String?
+  category          FleetVehicleCategory @default(CAR)
   make              String?
   model             String?
   year              Int?
@@ -2003,6 +2013,7 @@ model FleetVehicle {
   documentStatus    FleetDocumentStatus     @default(MISSING)
   mileage           Int?
   location          String?
+  avatarFileAssetId String?
   nextServiceDueAt  DateTime?
   serviceNotes      String?
   salesTargetPeriod FleetSalesTargetPeriod?
@@ -2023,6 +2034,7 @@ model FleetVehicle {
   expenses            FleetVehicleExpense[]
   trips               FleetTrip[]
   ownerAgreements     FleetOwnerAgreement[]
+  avatarFile          FileAsset?                    @relation("FleetVehicleAvatar", fields: [avatarFileAssetId], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, assetTag])
   @@unique([organizationId, plateNumber])

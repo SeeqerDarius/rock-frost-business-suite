@@ -171,8 +171,13 @@ export async function initializeFleetOperationalPayment(input: { organizationId:
   if (!profile) throw new SettlementUnavailableError("Online collections are not active for this organization.");
   const driver = await db.fleetDriver.findFirst({ where: { organizationId: input.organizationId, userId: input.userId, status: "ACTIVE" }, include: { user: { select: { email: true } } } });
   if (!driver?.user?.email) throw new OperationalPaymentError("An active driver login with an email address is required.");
+  const organizationManager = db.organizationMember?.findFirst
+    ? await db.organizationMember.findFirst({ where: { organizationId: input.organizationId, userId: input.userId, status: "ACTIVE", role: { isSystem: true, name: { in: ["Organization Owner", "Organization Admin"] } } }, select: { id: true } })
+    : null;
+  if (organizationManager) throw new OperationalPaymentError("Organization owners and admins do not have driver remittance accounts.");
   const vehicle = await db.fleetVehicle.findFirst({ where: { id: input.vehicleId, organizationId: input.organizationId, assignedDriverId: driver.id } });
   if (!vehicle) throw new OperationalPaymentError("Assigned vehicle not found.");
+  if (vehicle.category === "TRUCK") throw new OperationalPaymentError("Truck trips do not use vehicle remittance or Work & Pay payments.");
   let amount: Prisma.Decimal;
   if (input.submissionType === "WORK_AND_PAY") {
     const contract = await db.fleetWorkAndPayContract.findFirst({ where: { id: input.contractId ?? "", organizationId: input.organizationId, vehicleId: vehicle.id, driverId: driver.id, contractStatus: "ACTIVE" } });

@@ -24,6 +24,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   "seat-limit": "No available seats for the Driver role. Free up a seat or upgrade your plan.",
   "delivery-failed": "The driver was added but the invitation email failed to send. Use Resend from Administration.",
   "login-linked": "That login is already linked to another driver profile.",
+  "owner-admin-driver": "Organization owners and admins cannot be linked or assigned as drivers.",
+  "invalid-avatar": "Choose a JPEG, PNG, or WebP photo no larger than 512 KB.",
 };
 
 const STATUS_OPTIONS: Record<string, string> = { ACTIVE: "Active", INACTIVE: "Inactive", SUSPENDED: "Suspended" };
@@ -53,6 +55,7 @@ function DriverFields({ driver, users }: { driver?: { id: string; name: string; 
   const availableUsers = users.filter((user) => !user.linkedDriverId || user.linkedDriverId === driver?.id);
   return (
     <>
+      <div className="space-y-2"><Label htmlFor={`avatar${idSuffix}`}>Driver photo</Label><Input id={`avatar${idSuffix}`} name="avatar" type="file" accept="image/jpeg,image/png,image/webp" /><p className="text-xs text-muted-foreground">Optional. JPEG, PNG, or WebP, up to 512 KB. You can replace it later.</p></div>
       <div className="space-y-2">
         <Label htmlFor={`name${idSuffix}`}>Name</Label>
         <Input id={`name${idSuffix}`} name="name" defaultValue={driver?.name} required />
@@ -275,7 +278,8 @@ export default async function FleetDriversPage({
               const entry = rosterById.get(driver.id);
               return (
                 <TableRow key={driver.id}>
-                  <TableCell className="font-medium">
+                <TableCell className="font-medium">
+                  {driver.avatarFileAssetId ? <img src={`/api/fleet/avatar/driver/${driver.id}`} alt={`${driver.name} photo`} className="mr-2 inline-block size-9 rounded-full object-cover align-middle" /> : <span aria-hidden="true" className="mr-2 inline-flex size-9 items-center justify-center rounded-full bg-muted text-xs font-semibold align-middle">{driver.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>}
                     {driver.name}
                     <div className="mt-0.5 text-xs font-normal text-muted-foreground md:hidden">{driver.user?.email ?? "No login"}</div>
                   </TableCell>

@@ -11,8 +11,11 @@ import {
   FleetSalesTargetError,
   FleetDriverAlreadyAssignedError,
   FleetDriverNotEligibleError,
+  FleetAvatarInputError,
+  validateFleetAvatarFile,
+  setFleetAvatar,
 } from "@/modules/fleet/service";
-import type { FleetSalesTargetPeriod, FleetVehicleStatus } from "@prisma/client";
+import type { FleetSalesTargetPeriod, FleetVehicleCategory, FleetVehicleStatus } from "@prisma/client";
 import { logAuditEvent } from "@/lib/audit";
 
 function clean(value: FormDataEntryValue | null) {
@@ -42,6 +45,7 @@ export async function upsertFleetVehicle(formData: FormData): Promise<void> {
     assetTag,
     plateNumber,
     type: clean(formData.get("type")),
+    category: (clean(formData.get("category")) as FleetVehicleCategory | null) ?? "CAR",
     make: clean(formData.get("make")),
     model: clean(formData.get("model")),
     year: cleanInt(formData.get("year")),
@@ -58,9 +62,12 @@ export async function upsertFleetVehicle(formData: FormData): Promise<void> {
   };
 
   try {
+    const avatar = formData.get("avatar");
+    await validateFleetAvatarFile(avatar instanceof File ? avatar : null);
     const vehicle = id
       ? await updateFleetVehicle(tenant.organizationId, id, data, tenant.userId)
       : await createFleetVehicle(tenant.organizationId, data, tenant.userId);
+    await setFleetAvatar(tenant.organizationId, "vehicle", vehicle.id, tenant.userId, avatar instanceof File ? avatar : null);
     await logAuditEvent({
       organizationId: tenant.organizationId,
       userId: tenant.userId,
@@ -71,6 +78,7 @@ export async function upsertFleetVehicle(formData: FormData): Promise<void> {
       metadata: { assignedDriverId: data.assignedDriverId, salesTargetPeriod: data.salesTargetPeriod },
     });
   } catch (error) {
+    if (error instanceof FleetAvatarInputError) redirect("/app/fleet/vehicles?error=invalid-avatar");
     if (error instanceof NotFoundError) redirect("/app/fleet/vehicles?error=not-found");
     if (error instanceof FleetSalesTargetError) redirect("/app/fleet/vehicles?error=invalid-target");
     if (error instanceof FleetDriverAlreadyAssignedError) redirect("/app/fleet/vehicles?error=driver-assigned");

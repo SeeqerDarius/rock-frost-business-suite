@@ -13,6 +13,7 @@ import type {
   FleetSalesTargetPeriod,
   FleetVehicleExpenseType,
   FleetVehicleStatus,
+  FleetVehicleCategory,
 } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import {
@@ -368,6 +369,7 @@ export async function listAssignableDriverUsers(organizationId: string) {
       status: "ACTIVE",
       user: { status: "ACTIVE" },
       role: { rolePermissions: { some: { permission: { key: PERMISSIONS.FLEET_DRIVER_SELF_SERVICE } } } },
+      NOT: { role: { isSystem: true, name: { in: ["Organization Owner", "Organization Admin"] } } },
     },
     select: { user: { select: { id: true, name: true, email: true, fleetDriverProfiles: { where: { organizationId }, select: { id: true }, take: 1 } } } },
     orderBy: { user: { name: "asc" } },
@@ -454,6 +456,7 @@ export async function listAssignableMechanicUsers(organizationId: string) {
  * "Driver login" link on the Drivers page already depends on.
  */
 export async function ensureFleetDriverForUser(tx: TxClient, organizationId: string, userId: string) {
+  if (await isOrganizationDriverExcluded(tx, organizationId, userId)) return null;
   const existing = await tx.fleetDriver.findUnique({ where: { organizationId_userId: { organizationId, userId } } });
   if (existing) return existing;
   const user = await tx.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
@@ -465,6 +468,14 @@ export async function ensureFleetDriverForUser(tx: TxClient, organizationId: str
     if (unlinked) return tx.fleetDriver.update({ where: { id: unlinked.id }, data: { userId, status: "ACTIVE" } });
   }
   return tx.fleetDriver.create({ data: { organizationId, userId, name: user.name || user.email, email: user.email } });
+}
+
+async function isOrganizationDriverExcluded(client: Pick<TxClient, "organizationMember">, organizationId: string, userId: string) {
+  if (!client.organizationMember?.findFirst) return false;
+  return Boolean(await client.organizationMember.findFirst({
+    where: { organizationId, userId, status: "ACTIVE", role: { isSystem: true, name: { in: ["Organization Owner", "Organization Admin"] } } },
+    select: { id: true },
+  }));
 }
 
 /**
@@ -482,6 +493,7 @@ async function backfillMissingFleetDrivers(organizationId: string) {
       organizationId,
       status: "ACTIVE",
       role: { rolePermissions: { some: { permission: { key: PERMISSIONS.FLEET_DRIVER_SELF_SERVICE } } } },
+      NOT: { role: { isSystem: true, name: { in: ["Organization Owner", "Organization Admin"] } } },
       user: { fleetDriverProfiles: { none: { organizationId } } },
     },
     select: { userId: true },
@@ -492,7 +504,16 @@ async function backfillMissingFleetDrivers(organizationId: string) {
 
 export async function listFleetDrivers(organizationId: string) {
   await backfillMissingFleetDrivers(organizationId);
-  return db.fleetDriver.findMany({ where: { organizationId }, include: { user: true }, orderBy: { name: "asc" } });
+  return db.fleetDriver.findMany({
+    where: {
+      organizationId,
+      NOT: { user: { is: { organizationMemberships: { some: {
+        organizationId, status: "ACTIVE",
+        role: { isSystem: true, name: { in: ["Organization Owner", "Organization Admin"] } },
+      } } } } },
+    },
+    include: { user: true }, orderBy: { name: "asc" },
+  });
 }
 
 /**
@@ -504,7 +525,14 @@ export async function listFleetDrivers(organizationId: string) {
 export async function listActiveDriversWithAssignments(organizationId: string) {
   await backfillMissingFleetDrivers(organizationId);
   return db.fleetDriver.findMany({
-    where: { organizationId, status: "ACTIVE" },
+    where: {
+      organizationId,
+      status: "ACTIVE",
+      NOT: { user: { is: { organizationMemberships: { some: {
+        organizationId, status: "ACTIVE",
+        role: { isSystem: true, name: { in: ["Organization Owner", "Organization Admin"] } },
+      } } } } },
+    },
     include: { assignedVehicles: { select: { id: true } } },
     orderBy: { name: "asc" },
   });
@@ -543,6 +571,7 @@ export async function createFleetDriver(
   }
 ) {
   if (data.userId) {
+    if (await isOrganizationDriverExcluded(db, organizationId, data.userId)) throw new FleetDriverNotEligibleError("Organization owners and admins are not linked as drivers automatically.");
     const linked = await db.fleetDriver.findUnique({ where: { organizationId_userId: { organizationId, userId: data.userId } }, select: { id: true } });
     if (linked) throw new FleetDriverLoginConflictError("This login is already linked to another driver profile.");
   }
@@ -572,6 +601,7 @@ export async function updateFleetDriver(
   }
 ) {
   if (data.userId) {
+    if (await isOrganizationDriverExcluded(db, organizationId, data.userId)) throw new FleetDriverNotEligibleError("Organization owners and admins are not linked as drivers automatically.");
     const linked = await db.fleetDriver.findUnique({ where: { organizationId_userId: { organizationId, userId: data.userId } }, select: { id: true } });
     if (linked && linked.id !== id) throw new FleetDriverLoginConflictError("This login is already linked to another driver profile.");
   }
@@ -594,7 +624,13 @@ export async function updateFleetDriver(
  */
 export async function getFleetDriverWorkspace(organizationId: string, userId: string) {
   return db.fleetDriver.findFirst({
-    where: { organizationId, userId, status: "ACTIVE" },
+    where: {
+      organizationId, userId, status: "ACTIVE",
+      NOT: { user: { is: { organizationMemberships: { some: {
+        organizationId, status: "ACTIVE",
+        role: { isSystem: true, name: { in: ["Organization Owner", "Organization Admin"] } },
+      } } } } },
+    },
     include: {
       assignedVehicles: {
         include: {
@@ -623,6 +659,45 @@ export class FleetDriverAssignmentError extends Error {}
 export class FleetDriverLoginConflictError extends Error {}
 export class FleetDriverAlreadyAssignedError extends Error {}
 export class FleetDriverNotEligibleError extends Error {}
+export class FleetAvatarInputError extends Error {}
+
+export async function validateFleetAvatarFile(file: File | null) {
+  if (!file || file.size === 0) return;
+  if (file.size > 512 * 1024) throw new FleetAvatarInputError("Choose a JPEG, PNG, or WebP image no larger than 512 KB.");
+  const image = await import("@/lib/fleet-maintenance-photo").then(({ fleetMaintenancePhotoData }) => fleetMaintenancePhotoData(file)).catch(() => { throw new FleetAvatarInputError("Choose a JPEG, PNG, or WebP image no larger than 512 KB."); });
+  if (!image) throw new FleetAvatarInputError("Choose a JPEG, PNG, or WebP image no larger than 512 KB.");
+}
+
+export async function setFleetAvatar(organizationId: string, kind: "driver" | "vehicle", entityId: string, uploadedById: string, file: File | null) {
+  if (!file || file.size === 0) return;
+  await validateFleetAvatarFile(file);
+  const image = await import("@/lib/fleet-maintenance-photo").then(({ fleetMaintenancePhotoData }) => fleetMaintenancePhotoData(file));
+  if (!image) throw new FleetAvatarInputError("Choose a JPEG, PNG, or WebP image no larger than 512 KB.");
+  const field = kind === "driver" ? "avatarFileAssetId" : "avatarFileAssetId";
+  return db.$transaction(async (tx) => {
+    const asset = await tx.fileAsset.create({ data: {
+      organizationId,
+      uploadedById,
+      fileName: file.name || `${kind}-avatar`,
+      mimeType: image.mimeType,
+      size: image.size,
+      storagePath: `database://fleet-${kind}-avatar/${entityId}`,
+      url: image.dataUrl,
+      metadata: { purpose: `fleet-${kind}-avatar`, entityId },
+    }, select: { id: true } });
+    if (kind === "driver") {
+      const existing = await tx.fleetDriver.findFirst({ where: { id: entityId, organizationId }, select: { avatarFileAssetId: true } });
+      if (!existing) throw new NotFoundError("Driver not found.");
+      await tx.fleetDriver.update({ where: { id: entityId, organizationId }, data: { [field]: asset.id } });
+      if (existing.avatarFileAssetId) await tx.fileAsset.deleteMany({ where: { id: existing.avatarFileAssetId, organizationId } });
+    } else {
+      const existing = await tx.fleetVehicle.findFirst({ where: { id: entityId, organizationId }, select: { avatarFileAssetId: true } });
+      if (!existing) throw new NotFoundError("Vehicle not found.");
+      await tx.fleetVehicle.update({ where: { id: entityId, organizationId }, data: { [field]: asset.id } });
+      if (existing.avatarFileAssetId) await tx.fileAsset.deleteMany({ where: { id: existing.avatarFileAssetId, organizationId } });
+    }
+  });
+}
 
 export const FLEET_REMITTANCE_METHODS = ["CASH", "MOBILE_MONEY", "BANK_TRANSFER", "CARD", "CHEQUE", "OTHER"] as const;
 export type FleetRemittanceMethod = (typeof FLEET_REMITTANCE_METHODS)[number];
@@ -669,6 +744,7 @@ export async function submitFleetDriverPayment(
 ) {
   const driver = await db.fleetDriver.findFirst({ where: { organizationId, userId, status: "ACTIVE" } });
   if (!driver) throw new NotFoundError("Driver profile not found.");
+  if (await isOrganizationDriverExcluded(db, organizationId, userId)) throw new FleetSalesTargetError("Organization owners and admins do not have driver remittance accounts.");
   let amount: Prisma.Decimal;
   try {
     amount = new Prisma.Decimal(data.amount);
@@ -686,6 +762,7 @@ export async function submitFleetDriverPayment(
   requirePaymentEvidence(data.paymentMethod, data.reference);
   const vehicle = await db.fleetVehicle.findFirst({ where: { id: data.vehicleId, organizationId, assignedDriverId: driver.id } });
   if (!vehicle) throw new NotFoundError("Assigned vehicle not found.");
+  if (vehicle.category === "TRUCK") throw new FleetSalesTargetError("Truck trips do not use vehicle remittance or Work & Pay payments.");
 
   let expectedAmount: Prisma.Decimal | null = null;
   let paymentSchedule: FleetSalesTargetPeriod | null = null;
@@ -937,9 +1014,10 @@ async function validateDriverEligibility(
 ) {
   const driver = await tx.fleetDriver.findFirst({
     where: { id: driverId, organizationId },
-    select: { id: true, name: true, status: true },
+    select: { id: true, name: true, status: true, userId: true },
   });
   if (!driver) throw new NotFoundError("Driver not found.");
+  if (driver.userId && await isOrganizationDriverExcluded(tx, organizationId, driver.userId)) throw new FleetDriverNotEligibleError("Organization owners and admins are not assigned as drivers automatically.");
   if (driver.status !== "ACTIVE") {
     throw new FleetDriverNotEligibleError("Only an active driver can be assigned to a vehicle.");
   }
@@ -997,6 +1075,7 @@ type FleetVehicleInput = {
   assetTag: string;
   plateNumber: string;
   type?: string | null;
+  category?: FleetVehicleCategory;
   make?: string | null;
   model?: string | null;
   year?: number | null;
@@ -1011,6 +1090,7 @@ type FleetVehicleInput = {
 };
 
 function vehicleSalesTarget(data: FleetVehicleInput) {
+  if (data.category === "TRUCK") return { salesTargetPeriod: null, salesTargetAmount: null };
   if (!data.salesTargetPeriod && !data.salesTargetAmount) return { salesTargetPeriod: null, salesTargetAmount: null };
   if (!data.salesTargetPeriod || !data.salesTargetAmount) throw new FleetSalesTargetError("Select a remittance schedule and enter its required amount.");
   let amount: Prisma.Decimal;
@@ -1966,6 +2046,7 @@ export async function createFleetWorkAndPayContract(
       include: { assignedDriver: true },
     });
     if (!vehicle) throw new NotFoundError("Vehicle not found.");
+    if (vehicle.category === "TRUCK") throw new FleetSalesTargetError("Work & Pay is available for cars and remittance vehicles, not trucks.");
     if (!vehicle.assignedDriver || vehicle.assignedDriver.status !== "ACTIVE") {
       throw new FleetDriverAssignmentError("Assign an active driver to the vehicle before creating a Work & Pay contract.");
     }

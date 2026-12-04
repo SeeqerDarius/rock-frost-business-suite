@@ -14,7 +14,7 @@ const mockDb = {
   fleetOwner: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
   organization: { findUnique: vi.fn() },
   user: { findUnique: vi.fn() },
-  organizationMember: { findMany: vi.fn() },
+  organizationMember: { findMany: vi.fn(), findFirst: vi.fn() },
   $transaction: vi.fn(),
 };
 
@@ -39,9 +39,18 @@ beforeEach(() => {
   // test runs next.
   mockDb.fleetDriver.findFirst.mockResolvedValue(null);
   mockDb.fleetOwner.findFirst.mockResolvedValue(null);
+  mockDb.organizationMember.findFirst.mockResolvedValue(null);
 });
 
 describe("ensureFleetDriverForUser", () => {
+  it("does not create or link a driver profile for a system organization owner or admin", async () => {
+    mockDb.organizationMember.findFirst.mockResolvedValue({ id: "owner-membership" });
+    await expect(fleet.ensureFleetDriverForUser(tx, ORG, "user-owner")).resolves.toBeNull();
+    expect(mockDb.fleetDriver.findUnique).not.toHaveBeenCalled();
+    expect(mockDb.fleetDriver.create).not.toHaveBeenCalled();
+    expect(mockDb.fleetDriver.update).not.toHaveBeenCalled();
+  });
+
   it("creates a FleetDriver row from the user's name/email when none exists yet", async () => {
     mockDb.fleetDriver.findUnique.mockResolvedValue(null);
     mockDb.user.findUnique.mockResolvedValue({ name: "Ama Mensah", email: "ama@example.com" });
@@ -146,6 +155,7 @@ describe("listAssignableDriverUsers / listAssignableOwnerUsers", () => {
           organizationId: ORG,
           status: "ACTIVE",
           role: { rolePermissions: { some: { permission: { key: "fleet.driver.self_service" } } } },
+          NOT: { role: { isSystem: true, name: { in: ["Organization Owner", "Organization Admin"] } } },
         }),
       }),
     );
@@ -183,6 +193,7 @@ describe("listFleetDrivers backfill", () => {
           organizationId: ORG,
           status: "ACTIVE",
           role: { rolePermissions: { some: { permission: { key: "fleet.driver.self_service" } } } },
+          NOT: { role: { isSystem: true, name: { in: ["Organization Owner", "Organization Admin"] } } },
           user: { fleetDriverProfiles: { none: { organizationId: ORG } } },
         }),
       }),

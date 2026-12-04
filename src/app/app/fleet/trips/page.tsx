@@ -54,8 +54,8 @@ export default async function FleetTripsPage({ searchParams }: { searchParams: P
   }
 
   const vehicleOptions = driverOnly
-    ? (driver?.assignedVehicles ?? []).map((vehicle) => ({ id: vehicle.id, plateNumber: vehicle.plateNumber, assetTag: vehicle.assetTag, type: vehicle.type }))
-    : vehicles.map((vehicle) => ({ id: vehicle.id, plateNumber: vehicle.plateNumber, assetTag: vehicle.assetTag, type: vehicle.type }));
+    ? (driver?.assignedVehicles ?? []).filter((vehicle) => vehicle.category === "TRUCK").map((vehicle) => ({ id: vehicle.id, plateNumber: vehicle.plateNumber, assetTag: vehicle.assetTag, type: vehicle.type }))
+    : vehicles.filter((vehicle) => vehicle.category === "TRUCK").map((vehicle) => ({ id: vehicle.id, plateNumber: vehicle.plateNumber, assetTag: vehicle.assetTag, type: vehicle.type }));
   const driverOptions = drivers.map((item) => ({ id: item.id, name: item.name }));
   const nowInput = toZonedDateTimeInput(new Date(), tenant.organization.timezone || "UTC");
   const formatter = new Intl.DateTimeFormat(tenant.organization.locale || "en", { dateStyle: "medium", timeStyle: "short", timeZone: tenant.organization.timezone || "UTC" });
@@ -75,7 +75,7 @@ export default async function FleetTripsPage({ searchParams }: { searchParams: P
           </CardHeader>
           <CardContent>
             {vehicleOptions.length === 0 ? (
-              <EmptyState icon={Truck} title="No vehicle available" description={driverOnly ? "A Fleet Manager must assign a vehicle before you can start a trip." : "Register a vehicle and an active driver before logging a trip."} />
+              <EmptyState icon={Truck} title="No truck available" description={driverOnly ? "A Fleet Manager must assign a truck before you can start a trip." : "Register a truck and an active driver before logging a trip."} />
             ) : (
               <TripEntryForm action={createFleetTripAction} vehicles={vehicleOptions} drivers={driverOptions} managerEntry={canManage} timezone={tenant.organization.timezone || "UTC"} defaultDepartedAt={nowInput} />
             )}

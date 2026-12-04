@@ -23,6 +23,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   "invalid-target": "Choose Daily or Weekly and enter a remittance amount greater than zero, or select No required remittance.",
   "driver-assigned": "That driver is already assigned to another vehicle. Choose a different driver, or unassign them there first.",
   "driver-ineligible": "Only an active driver can be assigned to a vehicle.",
+  "invalid-avatar": "Choose a JPEG, PNG, or WebP photo no larger than 512 KB.",
 };
 
 const STATUS_OPTIONS: Record<string, string> = {
@@ -52,6 +53,7 @@ interface VehicleFieldsProps {
     assetTag: string;
     plateNumber: string;
     type: string | null;
+    category: "CAR" | "TRUCK";
     make: string | null;
     model: string | null;
     year: number | null;
@@ -78,6 +80,7 @@ function VehicleFields({ vehicle, owners, drivers }: VehicleFieldsProps) {
 
   return (
     <>
+      <div className="space-y-2"><Label htmlFor={`avatar${idSuffix}`}>Vehicle photo</Label><Input id={`avatar${idSuffix}`} name="avatar" type="file" accept="image/jpeg,image/png,image/webp" /><p className="text-xs text-muted-foreground">Optional. JPEG, PNG, or WebP, up to 512 KB. Replacing the file changes the vehicle image.</p></div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor={`assetTag${idSuffix}`}>Asset tag</Label>
@@ -86,6 +89,13 @@ function VehicleFields({ vehicle, owners, drivers }: VehicleFieldsProps) {
         <div className="space-y-2">
           <Label htmlFor={`plateNumber${idSuffix}`}>Plate number</Label>
           <Input id={`plateNumber${idSuffix}`} name="plateNumber" defaultValue={vehicle?.plateNumber} required />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={`category${idSuffix}`}>Fleet category</Label>
+          <Select name="category" defaultValue={vehicle?.category ?? "CAR"} items={{ CAR: "Car and remittance vehicle", TRUCK: "Truck and freight vehicle" }}>
+            <SelectTrigger id={`category${idSuffix}`} className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="CAR">Car and remittance vehicle</SelectItem><SelectItem value="TRUCK">Truck and freight vehicle</SelectItem></SelectContent>
+          </Select>
         </div>
         <div className="space-y-2">
           <Label htmlFor={`type${idSuffix}`}>Vehicle type</Label>
@@ -99,7 +109,7 @@ function VehicleFields({ vehicle, owners, drivers }: VehicleFieldsProps) {
           <Input id={`year${idSuffix}`} name="year" type="number" defaultValue={vehicle?.year ?? ""} />
         </div>
       </div>
-      <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+      {vehicle?.category !== "TRUCK" ? <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor={`salesTargetPeriod${idSuffix}`}>Driver remittance schedule</Label>
           <Select name="salesTargetPeriod" defaultValue={vehicle?.salesTargetPeriod ?? "NONE"} items={SALES_TARGET_OPTIONS}>
@@ -120,7 +130,7 @@ function VehicleFields({ vehicle, owners, drivers }: VehicleFieldsProps) {
         <p className="text-xs text-muted-foreground sm:col-span-2">
           Use this for vehicles whose drivers remit a required amount daily or weekly. Work & Pay amounts are controlled by their contract.
         </p>
-      </div>
+      </div> : <p className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">Trucks use trip, waybill, fuel, and odometer records. They are excluded from vehicle remittance and Work & Pay.</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor={`ownerId${idSuffix}`}>Owner</Label>
@@ -190,9 +200,9 @@ function VehicleFields({ vehicle, owners, drivers }: VehicleFieldsProps) {
 export default async function FleetVehiclesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ saved?: string; error?: string }>;
+  searchParams: Promise<{ saved?: string; error?: string; category?: string }>;
 }) {
-  const { saved, error } = await searchParams;
+  const { saved, error, category } = await searchParams;
   const tenant = await requireModuleAccess("fleet");
   const canManage = hasPermission(tenant, PERMISSIONS.FLEET_VEHICLES_MANAGE);
   if (!canManage) {
@@ -213,6 +223,8 @@ export default async function FleetVehiclesPage({
   // current driver selectable - computed per row below from this one fetch,
   // not one query per dialog.
   const eligibleForNewVehicle = filterEligibleDrivers(activeDrivers, null).map((d) => ({ id: d.id, name: d.name }));
+  const selectedCategory = category === "TRUCK" ? "TRUCK" : "CAR";
+  const visibleVehicles = vehicles.filter((vehicle) => vehicle.category === selectedCategory);
 
   return (
     <div className="space-y-6">
@@ -229,7 +241,7 @@ export default async function FleetVehiclesPage({
             title="New vehicle"
             action={upsertFleetVehicle}
           >
-            <VehicleFields owners={owners} drivers={eligibleForNewVehicle} />
+            <VehicleFields vehicle={{ category: selectedCategory } as VehicleFieldsProps["vehicle"]} owners={owners} drivers={eligibleForNewVehicle} />
           </EntityDialog>
         ) : null}
       </div>
@@ -245,8 +257,13 @@ export default async function FleetVehiclesPage({
         </div>
       ) : null}
 
-      {vehicles.length === 0 ? (
-        <EmptyState icon={Truck} title="No vehicles yet" description="Vehicles you add will appear here." />
+      <nav aria-label="Vehicle category" className="flex gap-2 border-b">
+        <a className={`border-b-2 px-3 py-2 text-sm ${selectedCategory === "CAR" ? "border-primary font-semibold" : "border-transparent text-muted-foreground"}`} href="/app/fleet/vehicles?category=CAR">Cars and remittance vehicles ({vehicles.filter((vehicle) => vehicle.category === "CAR").length})</a>
+        <a className={`border-b-2 px-3 py-2 text-sm ${selectedCategory === "TRUCK" ? "border-primary font-semibold" : "border-transparent text-muted-foreground"}`} href="/app/fleet/vehicles?category=TRUCK">Trucks and freight ({vehicles.filter((vehicle) => vehicle.category === "TRUCK").length})</a>
+      </nav>
+
+      {visibleVehicles.length === 0 ? (
+        <EmptyState icon={Truck} title={selectedCategory === "TRUCK" ? "No trucks yet" : "No cars yet"} description={selectedCategory === "TRUCK" ? "Add a truck to record trips, goods, fuel, and odometer readings." : "Add a car or other remittance vehicle to manage driver collections."} />
       ) : (
         <Table>
           <TableHeader>
@@ -263,16 +280,16 @@ export default async function FleetVehiclesPage({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {vehicles.map((vehicle) => (
+            {visibleVehicles.map((vehicle) => (
               <TableRow key={vehicle.id}>
                 <TableCell className="font-medium">{vehicle.assetTag}</TableCell>
                 <TableCell className="text-muted-foreground">{vehicle.plateNumber}</TableCell>
                 <TableCell className="text-muted-foreground">{vehicle.type || "-"}</TableCell>
                 <TableCell className="text-muted-foreground">
-                  {vehicle.make ? (
+                  {vehicle.make || vehicle.avatarFileAssetId ? (
                     <div className="flex items-center gap-2">
-                      <MakeLogo make={vehicle.make} size={24} />
-                      <span>{[vehicle.make, vehicle.model].filter(Boolean).join(" ")}</span>
+                      {vehicle.avatarFileAssetId ? <img src={`/api/fleet/avatar/vehicle/${vehicle.id}`} alt={`${vehicle.plateNumber} photo`} className="size-8 rounded-md object-cover" /> : <MakeLogo make={vehicle.make ?? ""} size={24} />}
+                      <span>{[vehicle.make, vehicle.model].filter(Boolean).join(" ") || "Vehicle photo"}</span>
                     </div>
                   ) : (
                     "-"
@@ -295,7 +312,7 @@ export default async function FleetVehiclesPage({
                 <TableCell className="text-muted-foreground">
                   {vehicle.salesTargetPeriod && vehicle.salesTargetAmount
                     ? `${tenant.organization.currency ?? "GHS"} ${Number(vehicle.salesTargetAmount).toFixed(2)} / ${vehicle.salesTargetPeriod === "DAILY" ? "day" : "week"}`
-                    : "Work & Pay or none"}
+                    : vehicle.category === "TRUCK" ? "Trips and waybills" : "Work & Pay or none"}
                 </TableCell>
                 <TableCell>
                   <Badge variant={STATUS_BADGE_VARIANT[vehicle.status]}>{STATUS_OPTIONS[vehicle.status]}</Badge>

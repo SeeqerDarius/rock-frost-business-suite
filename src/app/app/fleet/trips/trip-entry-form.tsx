@@ -1,13 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TripMapPicker } from "./trip-map-picker";
 
 type VehicleOption = { id: string; plateNumber: string; assetTag: string; type: string | null };
 type DriverOption = { id: string; name: string };
+
+function organizationWallTimeToDate(value: string, timeZone: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return null;
+  const [, year, month, day, hour, minute] = match.map(Number);
+  const guess = Date.UTC(year, month - 1, day, hour, minute);
+  const offsetAt = (instant: Date) => {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(instant);
+    const get = (type: string) => Number(parts.find((part) => part.type === type)?.value);
+    return Math.round((Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute")) - instant.getTime()) / 60_000);
+  };
+  let result = new Date(guess - offsetAt(new Date(guess)) * 60_000);
+  result = new Date(guess - offsetAt(result) * 60_000);
+  return result;
+}
 
 export function TripEntryForm({
   action,
@@ -26,6 +42,12 @@ export function TripEntryForm({
 }) {
   const [cargoLines, setCargoLines] = useState([0]);
   const [fuelPurchased, setFuelPurchased] = useState(false);
+  const [route, setRoute] = useState<{ distanceKm: number; durationMin: number } | null>(null);
+  const [startingOdometer, setStartingOdometer] = useState("");
+  const [departedAt, setDepartedAt] = useState(defaultDepartedAt);
+  const onRoute = useCallback((estimate: { distanceKm: number; durationMin: number } | null) => setRoute(estimate), []);
+  const estimatedArrivalDate = route && departedAt ? organizationWallTimeToDate(departedAt, timezone) : null;
+  const estimatedArrival = route && estimatedArrivalDate ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(new Date(estimatedArrivalDate.getTime() + route.durationMin * 60_000)) : null;
   return (
     <form action={action} className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -57,14 +79,16 @@ export function TripEntryForm({
           <Label htmlFor="destination">To</Label>
           <Input id="destination" name="destination" maxLength={160} required />
         </div>
+        <div className="sm:col-span-2"><TripMapPicker onRoute={onRoute} /></div>
         <div className="space-y-2">
           <Label htmlFor="departedAt">Departure date and time ({timezone})</Label>
-          <Input id="departedAt" name="departedAt" type="datetime-local" defaultValue={defaultDepartedAt} required />
+          <Input id="departedAt" name="departedAt" type="datetime-local" value={departedAt} onChange={(event) => setDepartedAt(event.target.value)} required />
         </div>
         <div className="space-y-2">
           <Label htmlFor="odometerStartKm">Starting odometer (km)</Label>
-          <Input id="odometerStartKm" name="odometerStartKm" type="number" min="0" step="1" required />
+          <Input id="odometerStartKm" name="odometerStartKm" type="number" min="0" step="1" value={startingOdometer} onChange={(event) => setStartingOdometer(event.target.value)} required />
         </div>
+        {route ? <div className="sm:col-span-2 rounded-lg border bg-muted/30 p-3 text-sm"><p><strong>Google Maps route estimate:</strong> {route.distanceKm.toFixed(1)} km, about {route.durationMin} minutes{estimatedArrival ? `, ETA around ${estimatedArrival} (${timezone})` : ""}.</p><p className="text-muted-foreground">Projected ending odometer: {startingOdometer && Number.isFinite(Number(startingOdometer)) ? `${(Number(startingOdometer) + route.distanceKm).toFixed(0)} km` : "Enter the starting odometer to calculate"}. Estimate is shown for planning only and is not saved. The driver records the actual odometer on arrival.</p></div> : null}
       </div>
 
       <fieldset className="space-y-3 rounded-lg border p-4">

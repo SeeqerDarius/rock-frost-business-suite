@@ -15,7 +15,7 @@ import { buildTenantAppUrl } from "@/lib/app-url";
 import { logAuditEvent } from "@/lib/audit";
 import { requireModuleAccess } from "@/lib/auth/module-access";
 import { hasPermission, PERMISSIONS } from "@/lib/auth/permissions";
-import { createFleetDriver, updateFleetDriver, FleetDriverLoginConflictError } from "@/modules/fleet/service";
+import { createFleetDriver, updateFleetDriver, FleetDriverLoginConflictError, FleetDriverNotEligibleError, FleetAvatarInputError, setFleetAvatar, validateFleetAvatarFile } from "@/modules/fleet/service";
 import { shortText, longText, email as emailSchema, dateInput, parseWithSchema } from "@/lib/validation";
 
 class PlatformOwnerTenantError extends Error {}
@@ -92,15 +92,21 @@ export async function upsertFleetDriver(formData: FormData): Promise<void> {
   };
 
   try {
+    const avatar = formData.get("avatar");
+    await validateFleetAvatarFile(avatar instanceof File ? avatar : null);
+    let savedDriver: Awaited<ReturnType<typeof createFleetDriver>>;
     if (id) {
-      await updateFleetDriver(tenant.organizationId, id, data);
+      savedDriver = await updateFleetDriver(tenant.organizationId, id, data);
     } else {
-      await createFleetDriver(tenant.organizationId, data);
+      savedDriver = await createFleetDriver(tenant.organizationId, data);
     }
+    await setFleetAvatar(tenant.organizationId, "driver", savedDriver.id, tenant.userId, avatar instanceof File ? avatar : null);
   } catch (error) {
     if (error instanceof FleetDriverLoginConflictError) {
       redirect("/app/fleet/drivers?error=login-linked");
     }
+    if (error instanceof FleetDriverNotEligibleError) redirect("/app/fleet/drivers?error=owner-admin-driver");
+    if (error instanceof FleetAvatarInputError) redirect("/app/fleet/drivers?error=invalid-avatar");
     throw error;
   }
 

@@ -299,7 +299,13 @@ export interface DriverRosterEntry {
  */
 export async function getFleetDriverRosterSummary(organizationId: string): Promise<DriverRosterEntry[]> {
   const drivers = await db.fleetDriver.findMany({
-    where: { organizationId },
+    where: {
+      organizationId,
+      NOT: { user: { is: { organizationMemberships: { some: {
+        organizationId, status: "ACTIVE",
+        role: { isSystem: true, name: { in: ["Organization Owner", "Organization Admin"] } },
+      } } } } },
+    },
     include: {
       user: { select: { email: true } },
       assignedVehicles: {
