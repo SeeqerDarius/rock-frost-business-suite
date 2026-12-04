@@ -24,6 +24,7 @@ export function getFleetNavigationForTenant(tenant: TenantContext): ModuleNavIte
   const routeAccess: Array<[string, boolean]> = [
     ["/app/fleet", hasPermission(tenant, PERMISSIONS.FLEET_VIEW)],
     ["/app/fleet/vehicles", hasPermission(tenant, PERMISSIONS.FLEET_VEHICLES_MANAGE)],
+    ["/app/fleet/trips", hasPermission(tenant, PERMISSIONS.FLEET_VEHICLES_MANAGE) || hasPermission(tenant, PERMISSIONS.FLEET_VIEW) || hasPermission(tenant, PERMISSIONS.FLEET_DRIVER_SELF_SERVICE)],
     ["/app/fleet/drivers", hasPermission(tenant, PERMISSIONS.FLEET_DRIVERS_MANAGE)],
     ["/app/fleet/driver-portal", hasPermission(tenant, PERMISSIONS.FLEET_DRIVER_SELF_SERVICE)],
     ["/app/fleet/mechanic-portal", hasPermission(tenant, PERMISSIONS.FLEET_MECHANIC_SELF_SERVICE)],

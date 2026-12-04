@@ -332,6 +332,19 @@ enum FleetVehicleExpenseType {
   OTHER
 }
 
+enum FleetTripStatus {
+  IN_TRANSIT
+  COMPLETED
+  CANCELLED
+}
+
+enum FleetFuelType {
+  DIESEL
+  PETROL
+  LPG
+  OTHER
+}
+
 enum FleetDriverSubmissionType {
   DAILY_SALES
   WEEKLY_SALES
@@ -681,6 +694,7 @@ model Organization {
   fleetVehicleDriverHistory       FleetVehicleDriverHistory[]
   fleetVehicleDocuments           FleetVehicleDocument[]
   fleetVehicleExpenses            FleetVehicleExpense[]
+  fleetTrips                      FleetTrip[]
   fleetOwnerAgreements            FleetOwnerAgreement[]
   maintenanceRequests             FleetMaintenanceRequest[]
   fleetMaintenanceEvents          FleetMaintenanceEvent[]
@@ -1021,6 +1035,7 @@ model Branch {
   fleetVehicles            FleetVehicle[]
   fleetVehicleDocuments    FleetVehicleDocument[]
   fleetVehicleExpenses     FleetVehicleExpense[]
+  fleetTrips               FleetTrip[]
   maintenanceRequests      FleetMaintenanceRequest[]
   fleetPayments            FleetPayment[]
   workAndPayContracts      FleetWorkAndPayContract[]
@@ -1920,6 +1935,7 @@ model FleetDriver {
   assignedVehicles    FleetVehicle[]
   workAndPayContracts FleetWorkAndPayContract[]
   paymentSubmissions  FleetDriverPaymentSubmission[]
+  trips               FleetTrip[]
 
   @@unique([organizationId, userId])
   @@index([organizationId])
@@ -2005,6 +2021,7 @@ model FleetVehicle {
   ownershipHistory    FleetVehicleOwnershipHistory[]
   driverHistory       FleetVehicleDriverHistory[]
   expenses            FleetVehicleExpense[]
+  trips               FleetTrip[]
   ownerAgreements     FleetOwnerAgreement[]
 
   @@unique([organizationId, assetTag])
@@ -2097,6 +2114,7 @@ model FleetVehicleExpense {
   note               String?                 @db.Text
   receiptFileAssetId String?
   createdById        String?
+  fleetTripId        String?                 @unique
   createdAt          DateTime                @default(now())
   updatedAt          DateTime                @updatedAt
 
@@ -2105,11 +2123,69 @@ model FleetVehicleExpense {
   vehicle      FleetVehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   receiptFile  FileAsset?   @relation(fields: [receiptFileAssetId], references: [id], onDelete: SetNull)
   createdBy    User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  fleetTrip    FleetTrip?   @relation(fields: [fleetTripId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, date])
   @@index([branchId])
   @@index([vehicleId])
   @@index([receiptFileAssetId])
+}
+
+/// A waybill-backed vehicle journey. The departure snapshot is captured when
+/// the driver starts the trip; completion records return time, odometer and
+/// remaining fuel so distance and fuel consumed can be derived without
+/// overwriting the trip history.
+model FleetTrip {
+  id                    String          @id @default(cuid())
+  organizationId        String
+  branchId              String?
+  vehicleId             String
+  driverId              String
+  waybillNumber         String
+  origin                String
+  destination           String
+  status                FleetTripStatus @default(IN_TRANSIT)
+  departedAt            DateTime
+  arrivedAt             DateTime?
+  odometerStartKm       Int
+  odometerEndKm         Int?
+  fuelType              FleetFuelType
+  fuelOpeningLiters     Decimal         @db.Decimal(12, 3)
+  fuelPurchasedLiters   Decimal         @default(0) @db.Decimal(12, 3)
+  fuelPurchaseAmount    Decimal?        @db.Decimal(12, 2)
+  fuelStation           String?
+  fuelRemainingLiters   Decimal?        @db.Decimal(12, 3)
+  notes                 String?         @db.Text
+  submittedById         String?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?            @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  vehicle      FleetVehicle       @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  driver       FleetDriver        @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  cargoItems   FleetTripCargo[]
+  fuelExpense  FleetVehicleExpense?
+
+  @@unique([organizationId, waybillNumber])
+  @@index([organizationId, status, departedAt])
+  @@index([vehicleId, departedAt])
+  @@index([driverId, departedAt])
+  @@index([branchId])
+}
+
+model FleetTripCargo {
+  id             String   @id @default(cuid())
+  tripId         String
+  goodsName      String
+  quantity       Decimal? @db.Decimal(14, 3)
+  quantityUnit   String?
+  weightKg       Decimal? @db.Decimal(14, 3)
+  createdAt      DateTime @default(now())
+
+  trip FleetTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId])
 }
 
 model FleetMaintenanceRequest {

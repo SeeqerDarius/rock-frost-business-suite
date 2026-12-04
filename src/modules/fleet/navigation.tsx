@@ -1,10 +1,11 @@
 import { AnimatedSettingsIcon } from "@/components/icons/animated-settings-icon";
-import { Truck, Users, UserRound, ShieldCheck, Wrench, Handshake, Receipt, BarChart3, Landmark, Gauge, Hammer, Fuel } from "lucide-react";
+import { Truck, Users, UserRound, ShieldCheck, Wrench, Handshake, Receipt, BarChart3, Landmark, Gauge, Hammer, Fuel, ClipboardList } from "lucide-react";
 import type { ModuleNavItem } from "@/types/module";
 
 export const fleetNavigation: ModuleNavItem[] = [
   { label: "Fleet Overview", href: "/app/fleet", icon: <Truck className="size-4" />, description: "See at-a-glance counts of vehicles, drivers, owners, maintenance, remittances, and revenue for your whole fleet." },
   { label: "Vehicles", href: "/app/fleet/vehicles", icon: <Truck className="size-4" />, description: "Register vehicles with make, model, plate, and status, and assign an owner, driver, and remittance schedule." },
+  { label: "Trips & Waybills", href: "/app/fleet/trips", icon: <ClipboardList className="size-4" />, description: "Log vehicle trips, waybills, cargo, odometer readings, fuel purchases, and fuel remaining at arrival." },
   { label: "Drivers", href: "/app/fleet/drivers", icon: <UserRound className="size-4" />, description: "Add and manage driver profiles, their licence details, employment status, and linked login." },
   { label: "Driver Workspace", href: "/app/fleet/driver-portal", icon: <Gauge className="size-4" />, description: "As a driver, view your assigned vehicles and contracts and submit remittance or instalment payments for review." },
   { label: "Mechanic Workspace", href: "/app/fleet/mechanic-portal", icon: <Hammer className="size-4" />, description: "As a mechanic, view maintenance requests assigned to you and record scheduled and completed repairs." },

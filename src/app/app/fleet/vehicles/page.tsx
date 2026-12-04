@@ -87,6 +87,10 @@ function VehicleFields({ vehicle, owners, drivers }: VehicleFieldsProps) {
           <Label htmlFor={`plateNumber${idSuffix}`}>Plate number</Label>
           <Input id={`plateNumber${idSuffix}`} name="plateNumber" defaultValue={vehicle?.plateNumber} required />
         </div>
+        <div className="space-y-2">
+          <Label htmlFor={`type${idSuffix}`}>Vehicle type</Label>
+          <Input id={`type${idSuffix}`} name="type" defaultValue={vehicle?.type ?? ""} placeholder="Truck, car, bus, van" />
+        </div>
       </div>
       <VehicleMakeModelFields idSuffix={idSuffix} initialMake={vehicle?.make} initialModel={vehicle?.model} />
       <div className="grid gap-4 sm:grid-cols-3">
@@ -171,7 +175,7 @@ function VehicleFields({ vehicle, owners, drivers }: VehicleFieldsProps) {
           </Select>
         </div>
         <div className="space-y-2">
-          <Label htmlFor={`mileage${idSuffix}`}>Mileage</Label>
+          <Label htmlFor={`mileage${idSuffix}`}>Mileage (km)</Label>
           <Input id={`mileage${idSuffix}`} name="mileage" type="number" defaultValue={vehicle?.mileage ?? ""} />
         </div>
         <div className="space-y-2">
@@ -249,6 +253,7 @@ export default async function FleetVehiclesPage({
             <TableRow>
               <TableHead>Asset tag</TableHead>
               <TableHead>Plate</TableHead>
+              <TableHead>Type</TableHead>
               <TableHead>Make/model</TableHead>
               <TableHead>Owner</TableHead>
               <TableHead>Driver</TableHead>
@@ -262,6 +267,7 @@ export default async function FleetVehiclesPage({
               <TableRow key={vehicle.id}>
                 <TableCell className="font-medium">{vehicle.assetTag}</TableCell>
                 <TableCell className="text-muted-foreground">{vehicle.plateNumber}</TableCell>
+                <TableCell className="text-muted-foreground">{vehicle.type || "-"}</TableCell>
                 <TableCell className="text-muted-foreground">
                   {vehicle.make ? (
                     <div className="flex items-center gap-2">

@@ -10,6 +10,14 @@ The Fleet module is implemented as a tenant-scoped module in Rock Frost Business
 
 The responsive Next.js web application is the system of record. Its server-action/service boundaries can later support native Android and iOS clients through authenticated route handlers without changing the domain model.
 
+## Truck trips and waybills (2026-12-04)
+
+Fleet managers and drivers record trips at `/app/fleet/trips`. Managers can create and complete organization trips; a driver can create and complete trips only for a vehicle currently assigned to their active driver profile, and sees only their own trip records. Every action and service write is organization-scoped. A vehicle may have only one active trip at a time, enforced by a partial unique database index.
+
+Each trip records its unique organization waybill number, origin, destination, departure and arrival timestamps in the organization's timezone, assigned driver, odometer readings in kilometres, fuel type, fuel at departure, purchased fuel litres, purchased fuel cost, and fuel left on arrival. Multiple cargo lines capture the goods description, optional quantity and unit, and optional weight in kilograms; each line requires a goods name and a quantity or weight. Distance travelled and fuel used are derived from the stored readings. Completing the trip updates the vehicle's current mileage from its ending odometer reading.
+
+A fuel purchase entered on the trip creates a linked `FleetVehicleExpense` row and posts through the existing Fleet fuel expense Accounting integration. The expense remains visible in vehicle expenses and owner operating totals without duplicating the purchase. The trip stores the aggregate fuel purchase for that journey; separate station receipts or scanned signed waybills are not attached in this first workflow. Drivers or managers can record the external waybill reference and cargo manifest, but the app does not issue a statutory transport document.
+
 ## Driver Workspace redesign (shipped, 2026-08-29)
 
 A complete UX/IA redesign of the Driver Workspace and manager Drivers roster, shipped phase by phase (see `docs/DECISIONS.md`'s 2026-08-29 entries for the due-date/overdue derivation, KPI-interpretation, and `existedYet` decisions this depends on). **Phase 1 (backend foundations)** shipped `src/modules/fleet/driver-obligations.ts` (`computeObligationSummary`/`getFleetDriverObligations`), the accessible `Progress` primitive, and `sr-only` chart data tables.
