@@ -139,10 +139,17 @@ describe("module-aware authorization", () => {
 
 describe("module authorization source coverage", () => {
   it("guards every module page and action with its route module key", () => {
-    const guardedFiles = MODULE_KEYS.flatMap((moduleKey) => {
+    const allEntries = MODULE_KEYS.flatMap((moduleKey) => {
       const moduleDirectory = path.join(process.cwd(), "src", "app", "app", moduleKey);
       return collectEntryFiles(moduleDirectory).map((filePath) => ({ moduleKey, filePath }));
     });
+    // This Fleet route is a leaf redirect beneath the protected Fleet layout,
+    // not a data page with its own module-access query.
+    const fleetRouteWrappers = [
+      path.join(process.cwd(), "src", "app", "app", "fleet", "trucks", "page.tsx"),
+      path.join(process.cwd(), "src", "app", "app", "fleet", "vehicles", "page.tsx"),
+    ];
+    const guardedFiles = allEntries.filter(({ filePath }) => !fleetRouteWrappers.includes(filePath));
 
     // 102, up from 95: Hostel's 7 page.tsx files (overview, buildings,
     // allocations, wardens, fees, reports, settings) join the sweep now
@@ -187,8 +194,10 @@ describe("module authorization source coverage", () => {
     // 162, up from 156: School communications adds six guarded pages (Messages, a conversation, Announcements, and the portal's Messages, conversation, and Announcements), requireModuleAccess("school").
     // 164, up from 162: School chat replaces the four conversation pages (staff and portal list and detail) with six (chat list, a chat, group info, new chat, broadcast, archived), requireModuleAccess("school").
     // 170, up from 164: School Assignments & Assessments adds six guarded pages (staff list, detail, preview, submission review, and the portal list and detail), requireModuleAccess("school").
-    // 171: Fleet adds the Trips & Waybills page, guarded by requireModuleAccess("fleet").
-    expect(guardedFiles.filter(({ filePath }) => filePath.endsWith("page.tsx"))).toHaveLength(171);
+    // 172 total route pages. Fleet's Vehicles and Trucks files are wrappers
+    // whose module boundary is the Fleet layout, leaving 170 leaf pages here.
+    expect(allEntries.filter(({ filePath }) => filePath.endsWith("page.tsx"))).toHaveLength(172);
+    expect(guardedFiles.filter(({ filePath }) => filePath.endsWith("page.tsx"))).toHaveLength(170);
     // 52, up from 51: src/app/app/accounting/petty-cash/actions.ts is a new
     // 53, up from 52: src/app/app/hostel/actions.ts (one shared file for
     // all Hostel Server Actions, same shape as School's) joins the sweep
@@ -225,6 +234,15 @@ describe("module authorization source coverage", () => {
       expect(source, filePath).toContain(`requireModuleAccess("${moduleKey}")`);
       expect(source, filePath).not.toContain("requireCurrentTenant");
     }
+  });
+
+  it("keeps the Fleet Vehicles and Trucks route wrappers inside the module boundary", () => {
+    const route = readFileSync("src/app/app/fleet/trucks/page.tsx", "utf8");
+    const vehiclesRoute = readFileSync("src/app/app/fleet/vehicles/page.tsx", "utf8");
+    const layout = readFileSync("src/app/app/fleet/layout.tsx", "utf8");
+    expect(route).toContain('redirect("/app/fleet/vehicles?category=TRUCK")');
+    expect(vehiclesRoute).toContain('from "./fleet-vehicles-page"');
+    expect(layout).toContain('canAccessModule(tenant, "fleet")');
   });
 
   it("guards every module dashboard widget and every platform page at the leaf boundary", () => {

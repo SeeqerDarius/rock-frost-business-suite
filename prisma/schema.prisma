@@ -1931,6 +1931,10 @@ model FleetDriver {
   phone               String?
   email               String?
   avatarFileAssetId   String?
+  currentLatitude     Decimal?          @db.Decimal(10, 7)
+  currentLongitude    Decimal?          @db.Decimal(10, 7)
+  gpsAccuracyMeters   Decimal?          @db.Decimal(9, 2)
+  gpsUpdatedAt        DateTime?
   status              FleetDriverStatus @default(ACTIVE)
   employmentStartDate DateTime?
   performanceMetrics  Json?
@@ -2156,6 +2160,16 @@ model FleetTrip {
   waybillNumber         String
   origin                String
   destination           String
+  originLatitude        Decimal?        @db.Decimal(10, 7)
+  originLongitude       Decimal?        @db.Decimal(10, 7)
+  destinationLatitude   Decimal?        @db.Decimal(10, 7)
+  destinationLongitude  Decimal?        @db.Decimal(10, 7)
+  locationCoordinatesExpireAt DateTime?
+  destinationGeofenceEnteredAt DateTime?
+  latestLatitude        Decimal?        @db.Decimal(10, 7)
+  latestLongitude       Decimal?        @db.Decimal(10, 7)
+  gpsAccuracyMeters     Decimal?        @db.Decimal(9, 2)
+  gpsUpdatedAt          DateTime?
   status                FleetTripStatus @default(IN_TRANSIT)
   departedAt            DateTime
   arrivedAt             DateTime?

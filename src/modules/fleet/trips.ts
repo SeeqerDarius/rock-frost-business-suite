@@ -20,6 +20,10 @@ export interface FleetTripInput {
   waybillNumber: string;
   origin: string;
   destination: string;
+  originLatitude?: number | null;
+  originLongitude?: number | null;
+  destinationLatitude?: number | null;
+  destinationLongitude?: number | null;
   departedAt: Date;
   odometerStartKm: number;
   fuelType: FleetFuelType;
@@ -52,7 +56,7 @@ export async function listFleetTrips(organizationId: string, options: { driverUs
     },
     include: {
       vehicle: { select: { id: true, plateNumber: true, assetTag: true, type: true } },
-      driver: { select: { id: true, name: true } },
+      driver: { select: { id: true, name: true, userId: true } },
       cargoItems: true,
       fuelExpense: { select: { id: true } },
     },
@@ -74,6 +78,15 @@ export async function createFleetTrip(
   if (data.departedAt.getTime() > Date.now()) throw new FleetTripInputError("A trip can only be started at or before the current time.");
   if (!Number.isInteger(data.odometerStartKm) || data.odometerStartKm < 0) throw new FleetTripInputError("Enter a valid starting odometer reading in kilometres.");
   if (data.cargoItems.length === 0 || data.cargoItems.length > 20) throw new FleetTripInputError("Add between 1 and 20 cargo lines.");
+  for (const [label, latitude, longitude] of [
+    ["Origin", data.originLatitude, data.originLongitude],
+    ["Destination", data.destinationLatitude, data.destinationLongitude],
+  ] as const) {
+    if ((latitude == null) !== (longitude == null) || (latitude != null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude! < -180 || longitude! > 180))) {
+      throw new FleetTripInputError(`${label} coordinates are invalid.`);
+    }
+  }
+  const hasSelectedLocationCoordinates = data.originLatitude != null || data.destinationLatitude != null;
   const opening = decimal(data.fuelOpeningLiters, "Opening fuel", true);
   const purchased = decimal(data.fuelPurchasedLiters, "Purchased litres", true);
   const purchaseAmount = data.fuelPurchaseAmount ? decimal(data.fuelPurchaseAmount, "Fuel cost") : null;
@@ -120,6 +133,11 @@ export async function createFleetTrip(
         waybillNumber: data.waybillNumber.trim().toLocaleUpperCase("en-US"),
         origin: data.origin.trim(),
         destination: data.destination.trim(),
+        originLatitude: data.originLatitude ?? null,
+        originLongitude: data.originLongitude ?? null,
+        destinationLatitude: data.destinationLatitude ?? null,
+        destinationLongitude: data.destinationLongitude ?? null,
+        locationCoordinatesExpireAt: hasSelectedLocationCoordinates ? new Date(Date.now() + 29 * 24 * 60 * 60 * 1000) : null,
         departedAt: data.departedAt,
         odometerStartKm: data.odometerStartKm,
         fuelType: data.fuelType,
@@ -181,7 +199,16 @@ export async function completeFleetTrip(
     if (remaining.greaterThan(availableFuel)) throw new FleetTripInputError("Remaining fuel cannot exceed opening fuel plus fuel purchased.");
     const updated = await tx.fleetTrip.update({
       where: { id: trip.id },
-      data: { status: "COMPLETED", arrivedAt: data.arrivedAt, odometerEndKm: data.odometerEndKm, fuelRemainingLiters: remaining },
+      data: {
+        status: "COMPLETED",
+        arrivedAt: data.arrivedAt,
+        odometerEndKm: data.odometerEndKm,
+        fuelRemainingLiters: remaining,
+        latestLatitude: null,
+        latestLongitude: null,
+        gpsAccuracyMeters: null,
+        gpsUpdatedAt: null,
+      },
       include: { vehicle: { select: { id: true } } },
     });
     await tx.fleetVehicle.update({ where: { id: trip.vehicleId }, data: { mileage: data.odometerEndKm } });

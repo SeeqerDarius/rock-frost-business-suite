@@ -56,7 +56,7 @@ describe("Fleet vehicle make/model reference data", () => {
 });
 
 describe("Vehicle form Make/Model cascading fields", () => {
-  const vehiclesPage = readFileSync("src/app/app/fleet/vehicles/page.tsx", "utf8");
+  const vehiclesPage = readFileSync("src/app/app/fleet/vehicles/fleet-vehicles-page.tsx", "utf8");
   const fields = readFileSync("src/app/app/fleet/vehicles/vehicle-make-model-fields.tsx", "utf8");
   const makeLogo = readFileSync("src/components/fleet/make-logo.tsx", "utf8");
 

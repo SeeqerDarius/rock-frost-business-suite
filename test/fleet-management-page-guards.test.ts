@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
  * investor/reports/settings/mechanic-portal.
  */
 const PAGES: { path: string; permission: string }[] = [
-  { path: "src/app/app/fleet/vehicles/page.tsx", permission: "PERMISSIONS.FLEET_VEHICLES_MANAGE" },
+  { path: "src/app/app/fleet/vehicles/fleet-vehicles-page.tsx", permission: "PERMISSIONS.FLEET_VEHICLES_MANAGE" },
   { path: "src/app/app/fleet/drivers/page.tsx", permission: "PERMISSIONS.FLEET_DRIVERS_MANAGE" },
   { path: "src/app/app/fleet/owners/page.tsx", permission: "PERMISSIONS.FLEET_OWNERS_MANAGE" },
   { path: "src/app/app/fleet/mechanics/page.tsx", permission: "PERMISSIONS.FLEET_MECHANICS_MANAGE" },

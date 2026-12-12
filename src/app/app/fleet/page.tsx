@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { requireModuleAccess } from "@/lib/auth/module-access";
 import { hasPermission, PERMISSIONS } from "@/lib/auth/permissions";
 import { getFleetSummary } from "@/modules/fleet/service";
+import { LiveFleetDriversMap } from "./live-fleet-map";
 
 export default async function FleetOverviewPage() {
   const tenant = await requireModuleAccess("fleet");
@@ -36,6 +37,13 @@ export default async function FleetOverviewPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((stat) => <OverviewMetricCard key={stat.label} {...stat} />)}
       </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>Live driver locations</CardTitle>
+          <CardDescription>Recent GPS positions from drivers who have enabled location sharing in Fleet.</CardDescription>
+        </CardHeader>
+        <CardContent><LiveFleetDriversMap /></CardContent>
+      </Card>
       <div className="grid gap-4 md:grid-cols-3">
         <Card><CardHeader><CardDescription>Verified revenue, last 7 days</CardDescription><CardTitle>{currency} {summary.weeklyRevenue.toFixed(2)}</CardTitle></CardHeader></Card>
         <Card><CardHeader><CardDescription>Verified revenue this month</CardDescription><CardTitle>{currency} {summary.monthlyRevenue.toFixed(2)}</CardTitle></CardHeader></Card>

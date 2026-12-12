@@ -32,6 +32,7 @@ export function TripEntryForm({
   managerEntry,
   timezone,
   defaultDepartedAt,
+  mapsConfigured,
 }: {
   action: (formData: FormData) => void | Promise<void>;
   vehicles: VehicleOption[];
@@ -39,13 +40,23 @@ export function TripEntryForm({
   managerEntry: boolean;
   timezone: string;
   defaultDepartedAt: string;
+  mapsConfigured: boolean;
 }) {
   const [cargoLines, setCargoLines] = useState([0]);
   const [fuelPurchased, setFuelPurchased] = useState(false);
   const [route, setRoute] = useState<{ distanceKm: number; durationMin: number } | null>(null);
   const [startingOdometer, setStartingOdometer] = useState("");
   const [departedAt, setDepartedAt] = useState(defaultDepartedAt);
+  const [origin, setOrigin] = useState("");
+  const [destination, setDestination] = useState("");
+  const [originPoint, setOriginPoint] = useState<{ lat: number; lng: number } | null>(null);
+  const [destinationPoint, setDestinationPoint] = useState<{ lat: number; lng: number } | null>(null);
   const onRoute = useCallback((estimate: { distanceKm: number; durationMin: number } | null) => setRoute(estimate), []);
+  const onLocation = useCallback(({ kind, address, point }: { kind: "origin" | "destination"; address?: string; point: { lat: number; lng: number } }) => {
+    const display = address?.slice(0, 160) || `Coordinates ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
+    if (kind === "origin") { setOrigin(display); setOriginPoint(point); }
+    else { setDestination(display); setDestinationPoint(point); }
+  }, []);
   const estimatedArrivalDate = route && departedAt ? organizationWallTimeToDate(departedAt, timezone) : null;
   const estimatedArrival = route && estimatedArrivalDate ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(new Date(estimatedArrivalDate.getTime() + route.durationMin * 60_000)) : null;
   return (
@@ -73,13 +84,17 @@ export function TripEntryForm({
         ) : null}
         <div className="space-y-2">
           <Label htmlFor="origin">From</Label>
-          <Input id="origin" name="origin" maxLength={160} required />
+          <Input id="origin" name="origin" value={origin} onChange={(event) => { setOrigin(event.target.value); setOriginPoint(null); }} placeholder={mapsConfigured ? "Choose a departure in location search below" : "Enter departure location"} readOnly={mapsConfigured} maxLength={160} required />
+          <input type="hidden" name="originLatitude" value={originPoint?.lat ?? ""} />
+          <input type="hidden" name="originLongitude" value={originPoint?.lng ?? ""} />
         </div>
         <div className="space-y-2">
           <Label htmlFor="destination">To</Label>
-          <Input id="destination" name="destination" maxLength={160} required />
+          <Input id="destination" name="destination" value={destination} onChange={(event) => { setDestination(event.target.value); setDestinationPoint(null); }} placeholder={mapsConfigured ? "Choose a destination in location search below" : "Enter destination location"} readOnly={mapsConfigured} maxLength={160} required />
+          <input type="hidden" name="destinationLatitude" value={destinationPoint?.lat ?? ""} />
+          <input type="hidden" name="destinationLongitude" value={destinationPoint?.lng ?? ""} />
         </div>
-        <div className="sm:col-span-2"><TripMapPicker onRoute={onRoute} /></div>
+        <div className="sm:col-span-2"><TripMapPicker onRoute={onRoute} onLocation={onLocation} /></div>
         <div className="space-y-2">
           <Label htmlFor="departedAt">Departure date and time ({timezone})</Label>
           <Input id="departedAt" name="departedAt" type="datetime-local" value={departedAt} onChange={(event) => setDepartedAt(event.target.value)} required />

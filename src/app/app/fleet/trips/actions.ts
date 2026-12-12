@@ -16,12 +16,18 @@ import { completeFleetTrip, createFleetTrip, FleetTripConflictError, FleetTripIn
 const optionalDecimal3 = z.preprocess((value) => typeof value === "string" && !value.trim() ? undefined : value,
   z.string().regex(/^\d{1,11}(\.\d{1,3})?$/).optional());
 const optionalMoney = z.preprocess((value) => typeof value === "string" && !value.trim() ? undefined : value, moneyAmount.optional());
+const optionalLatitude = z.preprocess((value) => typeof value === "string" && !value.trim() ? undefined : value, z.coerce.number().min(-90).max(90).optional());
+const optionalLongitude = z.preprocess((value) => typeof value === "string" && !value.trim() ? undefined : value, z.coerce.number().min(-180).max(180).optional());
 const tripSchema = z.object({
   vehicleId: cuid,
   driverId: z.preprocess((value) => typeof value === "string" && !value.trim() ? undefined : value, cuid.optional()),
   waybillNumber: z.string().trim().min(1).max(80),
   origin: z.string().trim().min(1).max(160),
   destination: z.string().trim().min(1).max(160),
+  originLatitude: optionalLatitude,
+  originLongitude: optionalLongitude,
+  destinationLatitude: optionalLatitude,
+  destinationLongitude: optionalLongitude,
   departedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
   odometerStartKm: z.coerce.number().int().min(0).max(2_000_000),
   fuelType: z.enum(["DIESEL", "PETROL", "LPG", "OTHER"]),
@@ -69,6 +75,10 @@ export async function createFleetTripAction(formData: FormData): Promise<void> {
     waybillNumber: clean(formData.get("waybillNumber")),
     origin: clean(formData.get("origin")),
     destination: clean(formData.get("destination")),
+    originLatitude: clean(formData.get("originLatitude")),
+    originLongitude: clean(formData.get("originLongitude")),
+    destinationLatitude: clean(formData.get("destinationLatitude")),
+    destinationLongitude: clean(formData.get("destinationLongitude")),
     departedAt: clean(formData.get("departedAt")),
     odometerStartKm: clean(formData.get("odometerStartKm")),
     fuelType: clean(formData.get("fuelType")),
