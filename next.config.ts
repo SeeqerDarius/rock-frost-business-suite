@@ -33,7 +33,9 @@ const nextConfig: NextConfig = {
   // Bundled, __dirname becomes a placeholder path that does not exist at
   // runtime, so every PDF failed with ENOENT on Helvetica.afm. Loading it
   // natively from node_modules keeps the real path (the files are traced).
-  serverExternalPackages: ["pdfkit"],
+  // These packages use runtime-only Node modules or optional adapters that
+  // Turbopack cannot resolve from application routes. Keep them native.
+  serverExternalPackages: ["pdfkit", "exceljs"],
   outputFileTracingIncludes: {
     "/app/school/**/*": ["node_modules/@img/sharp*/**/*"],
     "/api/school/**/*": ["node_modules/@img/sharp*/**/*"],

@@ -16,6 +16,7 @@ import { listFleetTrips } from "@/modules/fleet/trips";
 import { getFleetDriverWorkspace, listActiveDriversWithAssignments, listFleetVehicles } from "@/modules/fleet/service";
 import { completeFleetTripAction, createFleetTripAction } from "./actions";
 import { TripEntryForm } from "./trip-entry-form";
+import { LiveTripLocationPanel } from "./live-trip-location";
 
 const ERROR_MESSAGES: Record<string, string> = {
   forbidden: "Your role does not have access to trip records.",
@@ -77,7 +78,7 @@ export default async function FleetTripsPage({ searchParams }: { searchParams: P
             {vehicleOptions.length === 0 ? (
               <EmptyState icon={Truck} title="No truck available" description={driverOnly ? "A Fleet Manager must assign a truck before you can start a trip." : "Register a truck and an active driver before logging a trip."} />
             ) : (
-              <TripEntryForm action={createFleetTripAction} vehicles={vehicleOptions} drivers={driverOptions} managerEntry={canManage} timezone={tenant.organization.timezone || "UTC"} defaultDepartedAt={nowInput} />
+              <TripEntryForm action={createFleetTripAction} vehicles={vehicleOptions} drivers={driverOptions} managerEntry={canManage} timezone={tenant.organization.timezone || "UTC"} defaultDepartedAt={nowInput} mapsConfigured={Boolean(process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY)} />
             )}
           </CardContent>
         </Card>
@@ -111,6 +112,18 @@ export default async function FleetTripsPage({ searchParams }: { searchParams: P
                       <div><p className="text-xs text-muted-foreground">Fuel</p><p>{trip.fuelType.toLowerCase()} · {number(trip.fuelOpeningLiters, 3)} L at start · {number(trip.fuelPurchasedLiters, 3)} L purchased{fuelUsed === null ? "" : ` · ${number(fuelUsed, 3)} L used`}</p><p className="text-xs text-muted-foreground">{trip.fuelRemainingLiters === null ? "Arrival fuel not entered" : `${number(trip.fuelRemainingLiters, 3)} L left after trip`}</p>{trip.fuelPurchaseAmount ? <p className="text-xs text-muted-foreground">Fuel cost: {currency} {number(trip.fuelPurchaseAmount)}</p> : null}</div>
                       <div><p className="text-xs text-muted-foreground">Arrival</p><p>{trip.arrivedAt ? formatter.format(trip.arrivedAt) : "Not completed"}</p></div>
                     </div>
+                    {trip.status === "IN_TRANSIT" ? <LiveTripLocationPanel
+                      tripId={trip.id}
+                      canShare={trip.driver.userId === session.user.id && canSubmitAsDriver}
+                      initialPosition={trip.latestLatitude !== null && trip.latestLongitude !== null ? {
+                        latitude: Number(trip.latestLatitude),
+                        longitude: Number(trip.latestLongitude),
+                        accuracy: trip.gpsAccuracyMeters === null ? null : Number(trip.gpsAccuracyMeters),
+                        updatedAt: trip.gpsUpdatedAt?.toISOString() ?? null,
+                        destinationFenceEnteredAt: trip.destinationGeofenceEnteredAt?.toISOString() ?? null,
+                      } : null}
+                      destination={trip.destinationLatitude !== null && trip.destinationLongitude !== null ? { latitude: Number(trip.destinationLatitude), longitude: Number(trip.destinationLongitude) } : null}
+                    /> : null}
                     <div className="space-y-2">
                       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Goods on waybill</p>
                       <ul className="grid gap-2 sm:grid-cols-2">

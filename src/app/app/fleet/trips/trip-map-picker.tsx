@@ -13,7 +13,7 @@ declare global {
 }
 
 let mapsLoader: Promise<void> | null = null;
-function loadMaps(key: string) {
+export function loadFleetMaps(key: string) {
   if (!mapsLoader) {
     mapsLoader = new Promise((resolve, reject) => {
       const existing = document.querySelector<HTMLScriptElement>("script[data-rock-frost-maps]");
@@ -34,41 +34,85 @@ function loadMaps(key: string) {
   return mapsLoader;
 }
 
-export function TripMapPicker({ onRoute }: {
+export function TripMapPicker({ onRoute, onLocation }: {
   onRoute: (route: RouteEstimate | null) => void;
+  onLocation: (location: { kind: "origin" | "destination"; address?: string; point: Point }) => void;
 }) {
   const mapElement = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<{ map: { addListener: (event: string, cb: (event: { latLng: { lat: () => number; lng: () => number } }) => void) => void; fitBounds?: (bounds: unknown) => void }; markers: Array<{ setMap: (map: unknown) => void }>; line?: { setMap: (map: unknown) => void } } | null>(null);
+  const placesElement = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<{ map: { addListener: (event: string, cb: (event: { latLng: { lat: () => number; lng: () => number } }) => void) => void; fitBounds?: (bounds: unknown) => void; setCenter?: (point: Point) => void; setZoom?: (zoom: number) => void }; markers: Array<{ setMap: (map: unknown) => void }>; line?: { setMap: (map: unknown) => void } } | null>(null);
   const [origin, setOrigin] = useState<Point | null>(null);
   const [destination, setDestination] = useState<Point | null>(null);
   const [selecting, setSelecting] = useState<"origin" | "destination">("origin");
   const selectingRef = useRef<"origin" | "destination">("origin");
   const [error, setError] = useState("");
+  const [locationError, setLocationError] = useState("");
   const key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
 
   useEffect(() => {
     if (!key || !mapElement.current) return;
     let cancelled = false;
-    void loadMaps(key).then(async () => {
+    void loadFleetMaps(key).then(async () => {
       if (cancelled || !window.google?.maps) return;
       const maps = window.google.maps as unknown as {
         importLibrary: (name: string) => Promise<Record<string, new (...args: never[]) => never>>;
-        Map: new (element: HTMLElement, options: object) => { addListener: (event: string, cb: (event: { latLng: { lat: () => number; lng: () => number } }) => void) => void; fitBounds: (bounds: unknown) => void };
+        Map: new (element: HTMLElement, options: object) => { addListener: (event: string, cb: (event: { latLng: { lat: () => number; lng: () => number } }) => void) => void; fitBounds: (bounds: unknown) => void; setCenter: (point: Point) => void; setZoom: (zoom: number) => void };
       };
       const library = await maps.importLibrary("maps") as unknown as { Map: typeof maps.Map; Marker: new (options: object) => { setMap: (map: unknown) => void }; Polyline: new (options: object) => { setMap: (map: unknown) => void }; LatLngBounds: new () => { extend: (point: Point) => void } };
       const map = new library.Map(mapElement.current!, { center: { lat: 0, lng: 0 }, zoom: 2, mapTypeControl: false, streetViewControl: false, fullscreenControl: true });
       mapRef.current = { map, markers: [] };
       map.addListener("click", (event) => {
         const point = { lat: event.latLng.lat(), lng: event.latLng.lng() };
-        if (selectingRef.current === "origin") setOrigin(point);
+        const kind = selectingRef.current;
+        if (kind === "origin") setOrigin(point);
         else setDestination(point);
+        onLocation({ kind, point });
       });
+      try {
+        const places = await maps.importLibrary("places") as unknown as { PlaceAutocompleteElement: new (options?: object) => HTMLElement & { addEventListener: (event: string, listener: (event: Event) => void) => void } };
+        if (cancelled || !placesElement.current) return;
+        const autocomplete = new places.PlaceAutocompleteElement();
+        autocomplete.setAttribute("placeholder", `Search ${selectingRef.current === "origin" ? "departure" : "destination"} places`);
+        autocomplete.className = "w-full";
+        autocomplete.addEventListener("gmp-select", async (event) => {
+          const prediction = (event as Event & { placePrediction?: { toPlace: () => { fetchFields: (options: object) => Promise<void>; formattedAddress?: string; displayName?: { text?: string }; location?: { lat: () => number; lng: () => number } } } }).placePrediction;
+          if (!prediction) return;
+          const place = prediction.toPlace();
+          await place.fetchFields({ fields: ["formattedAddress", "displayName", "location"] });
+          if (!place.location) return;
+          const kind = selectingRef.current;
+          const point = { lat: place.location.lat(), lng: place.location.lng() };
+          if (kind === "origin") setOrigin(point);
+          else setDestination(point);
+          onLocation({ kind, address: place.formattedAddress || place.displayName?.text, point });
+        });
+        placesElement.current.replaceChildren(autocomplete);
+      } catch {
+        setError("Location suggestions could not load. You can still mark places directly on the map.");
+      }
       void library;
     }).catch(() => setError("Google Maps could not load. Check the Maps key and enabled APIs."));
     return () => { cancelled = true; };
-  }, [key]);
+  }, [key, onLocation]);
 
-  useEffect(() => { selectingRef.current = selecting; }, [selecting]);
+  useEffect(() => {
+    selectingRef.current = selecting;
+    placesElement.current?.firstElementChild?.setAttribute("placeholder", `Search ${selecting === "origin" ? "departure" : "destination"} places`);
+  }, [selecting]);
+
+  const useDeviceLocation = () => {
+    setLocationError("");
+    if (!navigator.geolocation) { setLocationError("This device does not provide browser location."); return; }
+    navigator.geolocation.getCurrentPosition((position) => {
+      const point = { lat: position.coords.latitude, lng: position.coords.longitude };
+      const kind = selectingRef.current;
+      if (kind === "origin") setOrigin(point);
+      else setDestination(point);
+      mapRef.current?.map.setCenter?.(point);
+      mapRef.current?.map.setZoom?.(14);
+      onLocation({ kind, point });
+    }, () => setLocationError("Location access was unavailable. Check this browser's location permission and try again."), { enableHighAccuracy: true, timeout: 12_000, maximumAge: 0 });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -120,14 +164,18 @@ export function TripMapPicker({ onRoute }: {
     return () => { cancelled = true; };
   }, [origin, destination, key, onRoute]);
 
-  if (!key) return <div className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">Map picking and live route estimates will be available when a restricted Google Maps browser key is configured for this app.</div>;
+  if (!key) return <div className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">Google Maps, location suggestions, and live route estimates are unavailable until a restricted Google Maps browser key is configured.</div>;
   return <div className="space-y-2">
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <button type="button" onClick={() => setSelecting("origin")} aria-pressed={selecting === "origin"} className={`rounded-md border px-3 py-2 ${selecting === "origin" ? "border-primary bg-primary/10" : ""}`}>Mark departure on map</button>
       <button type="button" onClick={() => setSelecting("destination")} aria-pressed={selecting === "destination"} className={`rounded-md border px-3 py-2 ${selecting === "destination" ? "border-primary bg-primary/10" : ""}`}>Mark destination on map</button>
+      <button type="button" onClick={useDeviceLocation} className="rounded-md border px-3 py-2">Use this device’s location</button>
       <span className="text-muted-foreground">Click the map to place the selected marker.</span>
     </div>
+    <p className="text-sm text-muted-foreground">Search for a place below. Select departure or destination first to choose which route point it fills.</p>
+    <div ref={placesElement} className="w-full" aria-label={`Search ${selecting === "origin" ? "departure" : "destination"} location`} />
     <div ref={mapElement} className="h-80 w-full rounded-lg border" role="application" aria-label="Trip route map" />
+    {locationError ? <p role="status" className="text-sm text-destructive">{locationError}</p> : null}
     {error ? <p role="status" className="text-sm text-destructive">{error}</p> : null}
   </div>;
 }

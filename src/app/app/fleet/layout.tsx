@@ -4,7 +4,8 @@ import { AppShell } from "@/components/layout/app-shell";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { getFleetNavigationForTenant } from "@/modules/fleet/navigation-access";
 import { getCurrentTenant } from "@/lib/tenant";
-import { canAccessModule, isNarrowFleetSelfServiceRole } from "@/lib/auth/permissions";
+import { canAccessModule, hasPermission, isNarrowFleetSelfServiceRole, PERMISSIONS } from "@/lib/auth/permissions";
+import { DriverLiveLocation } from "./live-fleet-map";
 
 export default async function FleetLayout({ children }: { children: React.ReactNode }) {
   // getCurrentTenant() (not requireCurrentTenant()) - the root layout
@@ -37,6 +38,7 @@ export default async function FleetLayout({ children }: { children: React.ReactN
       organization={{ organizationId: tenant.organizationId, memberships: tenant.memberships }}
       showModuleLauncher={!isNarrowFleetSelfServiceRole(tenant)}
     >
+      {hasPermission(tenant, PERMISSIONS.FLEET_DRIVER_SELF_SERVICE) ? <div className="mx-auto w-full max-w-screen-2xl px-4 pt-4 sm:px-6"><DriverLiveLocation /></div> : null}
       {children}
     </AppShell>
   );
